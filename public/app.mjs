@@ -1329,6 +1329,7 @@ function renderHome(root) {
         ${ME && ME.google ? `<div class="hero-or">${gButton()}<span class="small muted">Invited to the preview? Open the link you were sent, or use the account your invite went to.</span></div>` : `<p class="small muted">Invited to the preview? Open the link you were sent.</p>`}
         ${emailLinkBox()}
         ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
+        <p class="small promise"><b>Our promise:</b> Leave Ledger will never score, rank or predict employees based on their leave.</p>
         <p class="small muted"><a href="/privacy">Privacy</a></p>
       </div>
       <div class="hero-art" aria-hidden="true">

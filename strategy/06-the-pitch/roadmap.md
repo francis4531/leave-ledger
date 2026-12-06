@@ -35,7 +35,7 @@ Mar to Aug 2027.
 | **First paying employers.** Convert design partners and referrals at $2 per employee per month, annual prepay by bank transfer (Nov 3 decision). Needs billing, which is not built | 5 paying employers (the kill criterion 3 line). Break-even on running costs is 1 paying 20-employee company or 10 at 5 employees (M3 estimate) | **L** |
 | **Gusto two-way sync** (hours, hire dates, roster) and an app listing | Listing live; share of new workspaces that come through Gusto. As of Nov 24, Gusto's embedded partner category lists busybusy, CleanCloud, Formations, GoCo and Hour Timesheet, and no leave app ([Gusto App Directory](https://gusto.com/product/integrations/categories/embedded_partners)) | **L.** Gusto controls the timeline |
 | **Clerk answers employee questions** ("will I get paid?") in English and Spanish, grounded in the employee's own case. Per the Week 2 decision, a second AI provider is wired in and scored on the golden set before this ships | Support minutes per company fall from the measured baseline by a third (M3: 15 to 10 minutes is worth about 5 points of margin); both providers 90% or more on the golden set | **M.** Low cost (about $0.0003 a call, M3), but the support saving is unproven |
-| **Written never-build line** and a review gate for protected code, before SB 947 takes effect July 1, 2027 | Line published on the site; every change to protected rules reviewed by Francis | **H** if decided (Week 6 questions 2 and 3) |
+| **Written never-build line** and a review gate for protected code, before SB 947 takes effect July 1, 2027 | Line published on the site; every change to protected rules reviewed by Francis | **H.** Both decided Nov 27: line on the site and privacy page, pull requests required for protected rules |
 
 ### Horizon 3 · Bet (9-18 months)
 *Moonshots. High uncertainty, high potential.*
@@ -63,8 +63,10 @@ Sept 2027 to May 2028.
 
 **The risks:**
 1. **Trust / failure modes:** A wrong leave type or a missed notice is a legal problem for the customer. Defenses in the code: the rules engine alone decides, Clerk only drafts and its output is checked field by field, the user presses send, HR signs every notice, managers never receive a reason (enforced on the server). Gaps: no real intakes yet, Clerk's confidence labels unproven, the privacy check on HR's note to a manager is a word list, no lawyer review yet (M4, M5).
-2. **Scale / governance:** AI coding sessions write most commits (37 of the last 50) and Netlify deploys every push to main that passes tests. Protected rules (role views, the manager note filter, Clerk's output checks, eligibility) have no human review gate. Decisions get recorded faster than they get built (2 Week 4 builds owed since Nov 11). Four-year records under the Civil Rights Council ADS rules are decided but not built (M5).
+2. **Scale / governance:** AI coding sessions write most commits (37 of the last 50) and Netlify deploys every push to main that passes tests. Since Nov 27, changes to the protected rules (role views, the manager note filter, Clerk's output checks, eligibility) go through a pull request Francis approves, with a check that flags any that skip it. The 2 owed Week 4 builds (four-year records, jury duty and voting) shipped Nov 26. Still open: the lawyer review of those rules.
 3. **Competitive:** Distribution. Small employers buy through payroll. If Gusto or Rippling bundles California leave stacking with a notice clock, or Tilt cuts price again, the standalone case weakens. Partnering with Gusto is the bet, and its terms are unknown.
+
+**Our commitment:** Leave Ledger will never score, rank or predict employees based on their leave, and leave data never feeds discipline or performance decisions (SB 947 applies July 1, 2027). This is on the site today.
 
 **The ask:** Not money yet. For the next 90 days (Dec 2026 to Feb 2027):
 1. **Introductions** to 10 California owners or office managers at 5 to 49 employee companies, ideally Gusto users, for 30-minute interviews.

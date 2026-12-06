@@ -1,0 +1,43 @@
+# Tripwire for the review gate (CLAUDE.md). Protected rule changes go through a pull request.
+# If one lands on main without a merged pull request, open an issue so Francis sees it.
+name: Protected rules check
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find protected changes without a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -e
+          FILES='public/engine.mjs tests/rules-cases.json public/notices.mjs netlify/lib/intake.mjs netlify/lib/rostermap.mjs'
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then RANGE="$AFTER"; else RANGE="$BEFORE..$AFTER"; fi
+          found=""
+          for sha in $(git rev-list --no-merges $RANGE); do
+            hit=""
+            for f in $FILES; do git diff --quiet "$sha^" "$sha" -- "$f" || hit="$hit $f"; done
+            if git diff -U0 "$sha^" "$sha" -- netlify/lib/handler.mjs | grep -Eq '^(@@.*(capsFor|viewFor|aiRealOk)|[+-].*(capsFor|viewFor|aiRealOk|LL_AI_REAL_DATA_OK))'; then hit="$hit netlify/lib/handler.mjs (role views or real-data switch)"; fi
+            [ -z "$hit" ] && continue
+            merged=$(gh api "repos/${{ github.repository }}/commits/$sha/pulls" --jq '[.[] | select(.merged_at != null)] | length')
+            [ "$merged" != "0" ] && continue
+            found="$found
+          - $(git log -1 --format='%h %s' $sha):$hit"
+          done
+          if [ -n "$found" ]; then
+            printf 'These commits changed protected rules on main without a merged pull request:\n%s\n\nPlease read the diff. If it is fine, close this issue. See CLAUDE.md.\n' "$found" > body.md
+            gh issue create --repo "${{ github.repository }}" --title "Protected rules changed without review" --body-file body.md --assignee francis4531 || gh issue create --repo "${{ github.repository }}" --title "Protected rules changed without review" --body-file body.md
+            echo "$found"; exit 1
+          fi
+          echo "No unreviewed protected changes."

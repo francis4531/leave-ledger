@@ -1,0 +1,7 @@
+# Protected rules: changes need Francis's review (see CLAUDE.md).
+/public/engine.mjs @francis4531
+/tests/rules-cases.json @francis4531
+/public/notices.mjs @francis4531
+/netlify/lib/intake.mjs @francis4531
+/netlify/lib/rostermap.mjs @francis4531
+/netlify/lib/handler.mjs @francis4531
