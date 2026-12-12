@@ -20,6 +20,14 @@
 
 **Answer:** Build both owed items and require my approval by pull request for the protected rules before any real data, build them but keep direct pushes.
 
+### 3. Never-build line in the pitch
+
+**Question:** Carried from Week 5. Commit in writing, on the site and in the pitch, that Leave Ledger will never score, rank or predict employees by leave use and never feed discipline or performance decisions (SB 947 applies July 1, 2027), commit with exceptions, or leave it out of the pitch?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** Commit in writing, on the site and in the pitch, that Leave Ledger will never score, rank or predict employees by leave use and never feed discipline or performance decisions (SB 947 applies July 1, 2027), commit with exceptions
+
 ## Week 4 · The Contract
 
 ### 1. Live accuracy bar
