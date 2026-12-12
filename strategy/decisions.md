@@ -54,6 +54,14 @@
 
 **Answer:** Require my approval (a pull request) only for changes to the protected rules (role views, the manager note filter, Clerk's output checks, the real-data switch, eligibility rules), require it for every change,
 
+### 3. Never-build line
+
+**Question:** SB 947 (in force July 1, 2027) bars using automated systems to predict or act against workers for exercising legal rights. Commit in writing that Leave Ledger will never score, rank or predict employees by leave use and never feed discipline or performance decisions, commit with exceptions, or leave it open?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** Commit in writing that Leave Ledger will never score, rank or predict employees by leave use and never feed discipline or performance decisions, commit with exceptions
+
 ### 4. Interviews before Nov 23
 
 **Question:** The kill criteria check is in 6 days and 0 of 10 interviews are recorded. Hold the date and judge on however many are done, move the check to a later date, or record the ones already held in `strategy/` (count, payroll provider, felt the pain, would pay $2)?
