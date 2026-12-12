@@ -12,6 +12,14 @@
 
 **Answer:** set a new check date (proposed May 31, 2027) with the same bars,
 
+### 2. Before the first design partner
+
+**Question:** Four-year intake records and jury duty and voting categories (decided Nov 11) are still not built, and AI coding sessions wrote 37 of the last 50 commits with no review gate (carried from Week 5). Build both owed items and require your approval by pull request for the protected rules before any real data, build them but keep direct pushes, or change either decision?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** Build both owed items and require my approval by pull request for the protected rules before any real data, build them but keep direct pushes.
+
 ## Week 4 · The Contract
 
 ### 1. Live accuracy bar
