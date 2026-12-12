@@ -28,6 +28,14 @@
 
 **Answer:** Commit in writing, on the site and in the pitch, that Leave Ledger will never score, rank or predict employees by leave use and never feed discipline or performance decisions (SB 947 applies July 1, 2027), commit with exceptions
 
+### 4. Key metric and the ask
+
+**Question:** The M6 draft proposes one key metric (paying employers who ran a real leave with every notice on time, 5 by Aug 2027) and an ask of introductions, a lawyer review budget and agreed stop lines, not money. Accept both, change the metric (for example interviews or real intakes for Horizon 1), or ask for money now?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** Accept both, change the metric (for example interviews or real intakes for Horizon 1),
+
 ## Week 4 · The Contract
 
 ### 1. Live accuracy bar
