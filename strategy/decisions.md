@@ -36,6 +36,16 @@
 
 **Answer:** Accept both, change the metric (for example interviews or real intakes for Horizon 1),
 
+## Week 5 · The Guardrails
+
+### 1. Owed Week 4 builds
+
+**Question:** Jury duty and voting categories and four-year intake records were decided Nov 11 but are not built (the intake log still keeps the last 300 entries per workspace). Build both before any design partner goes live, build the four-year records first and leave jury duty and voting for later, or change either decision?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** Build both before any design partner goes live, build the four-year records first and leave jury duty and voting for later,
+
 ## Week 4 · The Contract
 
 ### 1. Live accuracy bar
