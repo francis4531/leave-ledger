@@ -2,6 +2,16 @@
 
 > Answered on the /strategy page of the test site and copied here automatically. Newest week first. Edit them on the page, not in this file; the page overwrites it.
 
+## Week 6 · The Pitch
+
+### 1. Kill criteria after Nov 23
+
+**Question:** The check date passed with 0 of 10 interviews recorded (carried from Week 5). Record any interviews already held in `strategy/` (count, payroll provider, felt the pain, would pay $2), set a new check date (proposed Jan 31, 2027) with the same bars, or treat criteria 1 and 2 as failed and move to an add-on inside a payroll platform?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** set a new check date (proposed May 31, 2027) with the same bars,
+
 ## Week 4 · The Contract
 
 ### 1. Live accuracy bar
