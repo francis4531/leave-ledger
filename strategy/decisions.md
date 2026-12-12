@@ -46,6 +46,14 @@
 
 **Answer:** Build both before any design partner goes live, build the four-year records first and leave jury duty and voting for later,
 
+### 2. Review gate for AI-written code
+
+**Question:** AI coding sessions wrote 35 of the last 50 commits, and Netlify deploys every push to main once tests pass. Require your approval (a pull request) only for changes to the protected rules (role views, the manager note filter, Clerk's output checks, the real-data switch, eligibility rules), require it for every change, or keep direct pushes with tests as the gate?
+
+**Status:** Decided · Dec 11, 2026 · Site admin
+
+**Answer:** Require my approval (a pull request) only for changes to the protected rules (role views, the manager note filter, Clerk's output checks, the real-data switch, eligibility rules), require it for every change,
+
 ## Week 4 · The Contract
 
 ### 1. Live accuracy bar
