@@ -21,6 +21,15 @@ async function page(ctxOpts = {}) {
   p.on("pageerror", (e) => errors.push(e.message));
   return { p, ctx, errors };
 }
+// HR's less used screens sit under More; open it when the tab is not on the bar.
+const tab = async (p, k) => {
+  await p.waitForSelector(`[data-tab="${k}"]`, { state: "attached" });
+  const bar = `#tabs [data-tab="${k}"]`, more = p.locator("#tabs [data-more]");
+  if (await p.isVisible(bar)) await p.click(bar);
+  else if (await more.isVisible()) { await more.click(); await p.click(bar); }
+  else await p.click(`[data-tab="${k}"]:visible`);
+  await p.waitForTimeout(50);
+};
 const google = async (p, email) => { await p.waitForURL(/fake-google/); await p.click(`text=${email}`); };
 
 describe("test site", { skip }, () => {
@@ -42,7 +51,7 @@ describe("test site", { skip }, () => {
     assert.match(await p.textContent(".preview"), /2 days, 12 hours/);
     await p.click("[data-submitreq]"); await p.waitForSelector(".status-banner.sent");
     const hr = await pick("grace");
-    await hr.p.click('[data-tab="cases"]'); await hr.p.click('tr[data-open]:has-text("Alana Fuentes")'); await hr.p.click("[data-appr-open]"); await hr.p.click("[data-appr-go]"); await hr.p.waitForSelector(".status-banner.ok");
+    await tab(hr.p, "cases"); await hr.p.click('tr[data-open]:has-text("Alana Fuentes")'); await hr.p.click("[data-appr-open]"); await hr.p.click("[data-appr-go]"); await hr.p.waitForSelector(".status-banner.ok");
     const dana = await pick("dana");
     await dana.p.waitForSelector(".calw .sg.dayx");
     assert.equal((await dana.p.$$(".calw .sg.dayx")).length, 2);
@@ -56,20 +65,20 @@ describe("test site", { skip }, () => {
   test("Back, Forward and reload keep your place; focus stays put; a loss starts now and lasts 5 days", async () => {
     const pick = async (who) => { const x = await page(); await x.p.goto(S.base); await x.p.fill("#lg-pw", "test-pass-123"); await x.p.click(`[data-pick="${who}@mesaverde.example"]`); await x.p.waitForSelector("#tabs button"); return x; };
     const hr = await pick("grace"), p = hr.p;
-    await p.click('[data-tab="cases"]'); await p.click('tr[data-open]:has-text("Marcus Bell")'); await p.waitForSelector("[data-back]");
+    await tab(p, "cases"); await p.click('tr[data-open]:has-text("Marcus Bell")'); await p.waitForSelector("[data-back]");
     assert.match(p.url(), /#cases\/c\w+/);
     await p.reload(); await p.waitForSelector("[data-back]");
     assert.match(await p.textContent("main"), /Marcus Bell/, "reload stays on the open leave");
     await p.goBack(); await p.waitForSelector("tr[data-open]");
     assert.match(p.url(), /#cases$/);
-    await p.goBack(); await p.waitForSelector(".kcards, .firstday");
+    await p.goBack(); await p.waitForSelector(".todo-head, .firstday");
     assert.match(p.url(), /#overview$/);
     await p.goForward(); await p.waitForSelector("tr[data-open]");
     // Keyboard: Enter on a tab, and focus lands on the new screen, not lost on the page.
-    await p.focus('[data-tab="employees"]'); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+    await p.focus("#tabs [data-more]"); await p.keyboard.press("Enter"); await p.waitForTimeout(100); await p.focus('#tabs [data-tab="employees"]'); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
     assert.notEqual(await p.evaluate(() => document.activeElement.tagName), "BODY");
     const emp = await pick("ben");
-    await emp.p.click('[data-tab="guide"]'); await emp.p.click("[data-wiz-start]"); await emp.p.click('[data-wiz-need="bereavement"]');
+    await tab(emp.p, "guide"); await emp.p.click("[data-wiz-start]"); await emp.p.click('[data-wiz-need="bereavement"]');
     const days = await emp.p.$('[data-form="wiz"] [data-bind="days"]');
     if (days) assert.equal(await days.inputValue(), "5");
     const start = await emp.p.$('[data-form="wiz"] [data-bind="start"]');
@@ -83,10 +92,10 @@ describe("test site", { skip }, () => {
   test("warmer screens: HR record, a celebration for a new child, managers see coverage and never the type of leave", async () => {
     const pick = async (who) => { const x = await page(); await x.p.goto(S.base); await x.p.fill("#lg-pw", "test-pass-123"); await x.p.click(`[data-pick="${who}@mesaverde.example"]`); await x.p.waitForSelector("#tabs button"); return x; };
     const hr = await pick("grace");
-    await hr.p.waitForSelector(".kcards");
-    assert.match(await hr.p.textContent(".kcard.rec"), /Legal deadlines met on time/);
-    assert.ok(await hr.p.$(".ltag.k-preg"), "HR sees each leave's type, color coded");
-    await hr.p.click('[data-tab="cases"]'); await hr.p.click('tr[data-open]:has-text("Sofia Delgado")');
+    await hr.p.waitForSelector(".todo-head");
+    assert.match(await hr.p.textContent(".rec-line"), /legal deadlines met on time/);
+    await tab(hr.p, "cases");
+    assert.match(await hr.p.textContent("table"), /Pregnancy disability, then bonding/, "HR sees each leave's type in plain words"); await hr.p.click('tr[data-open]:has-text("Sofia Delgado")');
     if (await hr.p.$("[data-appr-open]")) { await hr.p.click("[data-appr-open]"); await hr.p.click("[data-appr-go]"); await hr.p.waitForSelector(".status-banner.ok"); }
     const emp = await pick("sofia");
     await emp.p.waitForSelector(".status-banner.ok.joy");
@@ -120,10 +129,13 @@ describe("test site", { skip }, () => {
 
     await p.click("[data-logout]");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    await p.click('[data-tab="cases"]');
+    await tab(p, "cases");
+    // "The 12th" can already be past, which makes the leave a returned one, so look at all leaves.
+    await p.click('[data-lfilter="all"]'); await p.waitForSelector("tr[data-open]");
     const rows = await p.$$eval("tr[data-open]", (rs) => rs.map((r) => r.textContent));
     assert.ok(rows.some((t) => t.includes("Ben Whitaker")), "HR sees Ben's request");
     await p.click('tr[data-open]:has-text("Ben Whitaker")');
+    await p.click("#more-steps summary");
     const box = p.locator("input[data-task]").first();
     await box.check();
     // The "Sent" toast from before may still be showing, so wait for the new one.
@@ -137,8 +149,9 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    await p.click('[data-tab="cases"]');
+    await tab(p, "cases");
     await p.click('tr[data-open]:has-text("Marcus Bell")');
+    await p.click("#more-steps summary");
     await p.click('[data-letter$="|notice"]');
     await p.waitForSelector("#lt-body");
     assert.match(await p.inputValue("#lt-body"), /California Family Rights Act/);
@@ -153,8 +166,9 @@ describe("test site", { skip }, () => {
     await p.waitForSelector("text=You confirmed receiving this");
     await p.click("[data-logout]");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    await p.click('[data-tab="cases"]');
+    await tab(p, "cases");
     await p.click('tr[data-open]:has-text("Marcus Bell")');
+    await p.click("#more-letters summary");
     await p.click("[data-letter-view]");
     await p.waitForSelector(".proof");
     const proof = await p.textContent(".proof");
@@ -182,7 +196,7 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="priya@mesaverde.example"]');
-    await p.click('[data-tab="guide"]');
+    await tab(p, "guide");
     assert.equal((await p.$$(".lcard")).length, 9, "nine leave cards, including jury duty and voting");
     await p.click("[data-wiz-start]");
     await p.click('[data-wiz-need="family_care"]');
@@ -209,7 +223,7 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="marcus@mesaverde.example"]');
-    await p.click('[data-tab="guide"]');
+    await tab(p, "guide");
     await p.click("[data-wiz-start]");
     await p.click('[data-wiz-need="jury"]');
     assert.equal(await p.inputValue("#wz-dy"), "1", "jury duty starts as one day");
@@ -236,7 +250,7 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    await p.click('[data-tab="employees"]');
+    await tab(p, "employees");
     await p.click("[data-imp-open]");
     const { templateCSV } = await import("../../public/roster.mjs");
     await p.setInputFiles("#imp-file", { name: "team.csv", mimeType: "text/csv", buffer: Buffer.from(templateCSV()) });
@@ -246,7 +260,7 @@ describe("test site", { skip }, () => {
     await p.waitForSelector("text=Imported: 3 added");
     assert.ok(await p.$("text=jamie.rivera@example.com"), "new employee listed with email");
 
-    await p.click('[data-tab="cases"]');
+    await tab(p, "cases");
     await p.click('tr[data-open]:has-text("Marcus Bell")');
     await p.click("[data-appr-open]");
     await p.fill("#ap-note", "after the surgery");
@@ -265,7 +279,7 @@ describe("test site", { skip }, () => {
     await p.click('[data-pick="marcus@mesaverde.example"]');
     await p.waitForSelector(".status-banner.ok");
     assert.match(await p.textContent(".status-banner.ok"), /Confirmed by HR/);
-    await p.click('[data-tab="guide"]');
+    await tab(p, "guide");
     await p.waitForSelector(".walk h4");
     assert.equal(await p.textContent(".walk h3"), "Asking for time off", "employees get the employee walkthrough");
     assert.equal((await p.$$("[data-walk-flow]")).length, 0, "and only that one");
@@ -277,7 +291,7 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    await p.click('[data-tab="employees"]');
+    await tab(p, "employees");
     await p.click("[data-imp-open]");
     const csv = "Employee,Login,Began,Boss\nNoor Haddad,noor@example.com,2022-02-01,Dana Ortiz\n";
     await p.setInputFiles("#imp-file", { name: "export.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -302,13 +316,13 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    await p.click('[data-tab="guide"]');
+    await tab(p, "guide");
     await p.waitForSelector("[data-walk-flow]");
     await p.click('[data-walk-flow="hr"]'); await p.click('[data-walk="1"]');
     for (const [who, title] of [["mei", "Leave for managers"], ["marcus", "Asking for time off"]]) {
       await p.click("[data-logout]");
       await p.click('[data-pick="' + who + '@mesaverde.example"]');
-      await p.click('[data-tab="guide"]');
+      await tab(p, "guide");
       await p.waitForSelector(".walk h4");
       assert.equal(await p.textContent(".walk h3"), title, who);
       assert.match(await p.textContent(".walk-text"), /Step 1 of/);
@@ -322,7 +336,7 @@ describe("test site", { skip }, () => {
     await p.goto(S.base);
     await p.fill("#lg-pw", "test-pass-123");
     await p.click('[data-pick="grace@mesaverde.example"]');
-    for (const t of ["overview", "cases", "plan", "employees", "settings", "guide", "myleave"]) { await p.click(`[data-tab="${t}"]`); await p.waitForTimeout(100); }
+    for (const t of ["overview", "cases", "plan", "employees", "settings", "guide", "myleave"]) { await tab(p, t); await p.waitForTimeout(100); }
     assert.deepEqual(errors, []);
   });
 });
@@ -386,8 +400,8 @@ describe("preview site", { skip }, () => {
     await sam.p.fill("#ws-name", "Bayside Dental");
     await sam.p.check("#ws-agree");
     await sam.p.click("[data-create]");
-    await sam.p.waitForSelector('[data-tab="access"]');
-    await sam.p.click('[data-tab="access"]');
+    await sam.p.waitForSelector("#tabs [data-more]");
+    await tab(sam.p, "access");
     await sam.p.fill("#us-email", "ana@bayside.com");
     await sam.p.selectOption("#us-emp", { label: "Ben Whitaker · Roaster" });
     await sam.p.click("[data-invite-user]");
@@ -412,7 +426,7 @@ describe("preview site", { skip }, () => {
     const { p, errors } = await page({ acceptDownloads: true });
     await p.goto(S.base); await p.click(".gbtn"); await google(p, "pat@gmail.com");
     await p.fill("#ws-name", "Kim Florist"); await p.check("#ws-agree"); await p.click("[data-create]"); await p.waitForSelector("#tabs button");
-    await p.click('[data-tab="settings"]');
+    await tab(p, "settings");
     await p.waitForSelector("text=No backup yet");
     const [csv] = await Promise.all([p.waitForEvent("download"), p.click('[data-dl="employees"]')]);
     assert.match(csv.suggestedFilename(), /^kim-florist-employees-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -438,10 +452,10 @@ describe("preview site", { skip }, () => {
     await p.click('[data-pick="grace@mesaverde.example"]');
     await p.waitForSelector("#tabs button");
     assert.equal(await p.textContent(".envtag"), "Sandbox");
-    await p.click('[data-tab="access"]');
+    await tab(p, "access");
     await p.waitForSelector("text=Just you");
     assert.equal(await p.$("[data-invite-colleague]"), null, "no colleague invites in a sandbox");
-    await p.click('[data-tab="cases"]');
+    await tab(p, "cases");
     await p.click("tr[data-open]");
     assert.ok(await p.$("[data-letter], [data-letter-view]"), "letters work");
     // A visitor who likes it can ask to use it for their own company.
@@ -473,11 +487,11 @@ describe("same product everywhere", { skip }, () => {
     const tabs = await p.$$eval("#tabs [data-tab], #tabs .more-menu [data-tab]", (b) => b.map((x) => x.dataset.tab));
     for (const t of HR_TABS) assert.ok(tabs.includes(t), `${label}: ${t} tab`);
     assert.equal(tabs.includes("access"), users, `${label}: Users tab`);
-    await p.click('[data-tab="settings"]');
+    await tab(p, "settings");
     for (const sel of ["#co-name", "#co-hc", "#co-hol", "#co-max"]) assert.ok(await p.$(sel), `${label}: setting ${sel}`);
-    await p.click('[data-tab="employees"]');
+    await tab(p, "employees");
     assert.ok(await p.$("[data-addemp-open]"), `${label}: add employee`);
-    await p.click('[data-tab="cases"]');
+    await tab(p, "cases");
     await p.click("tr[data-open]");
     assert.ok(await p.$("[data-change]"), `${label}: change this leave`);
     assert.ok(await p.$("[data-letter], [data-letter-view]"), `${label}: letters`);
@@ -493,7 +507,7 @@ describe("same product everywhere", { skip }, () => {
       const link = (await admin.p.textContent(".link")).trim();
       const s = await page(); await s.p.goto(link); await s.p.click('[data-pick="grace@mesaverde.example"]'); await s.p.waitForSelector("#tabs button");
       await checkHR(s.p, "sample copy", { users: true });
-      await s.p.click('[data-tab="access"]'); await s.p.waitForSelector("[data-invite-colleague]");
+      await tab(s.p, "access"); await s.p.waitForSelector("[data-invite-colleague]");
       assert.equal((await s.p.$$("button[data-pick]")).length, 9, "Try as for the other 9 sample users");
 
       const w = await page(); await w.p.goto(P.base); await w.p.click(".gbtn"); await google(w.p, "sam@bayside.com");

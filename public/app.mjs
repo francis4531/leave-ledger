@@ -69,7 +69,7 @@ const caseStatus = (c) => caseStatusD(c, D(), TODAY);
 
 /* Tabs per role. The view follows from the tab. */
 const TABS = {
-  hr: [["overview", "Today"], ["cases", "Leaves"], ["plan", "Plan a leave"], ["employees", "Employees"], ["access", "Users"], ["settings", "Settings"], ["guide", "Guide"], ["myleave", "My leave"]],
+  hr: [["overview", "To do"], ["cases", "Leaves"], ["plan", "Plan a leave"], ["employees", "Employees"], ["access", "Users"], ["settings", "Settings"], ["guide", "Guide"], ["myleave", "My leave"]],
   mgr: [["team", "My team"], ["myleave", "My leave"], ["guide", "Guide"]],
   emp: [["myleave", "My leave"], ["guide", "Guide"]],
 };
@@ -356,38 +356,43 @@ function taskRow(c, t, showWho, compact) {
     ${compact ? "" : `<div class="s">${showWho ? `<button class="linkish" data-open="${c.id}">${esc(e.name)}</button> ${leaveTag(c.reason)}` : esc(tx.hint || "")}</div>`}${letterBtn(c, t)}</div>
     ${compact ? (s.cls === "bad" && compact !== "first" ? pill(s.t, s.cls) : "<span></span>") : pill(s.t, s.cls)}</div>`;
 }
+// Plain words for a leave: the type, and who it is for when that matters.
+const reasonText = (c) => ((REASONS[c.reason] || REASONS.unknown).hr) + (c.opts && c.opts.relation && REASONS[c.reason] && REASONS[c.reason].rel ? ` (${relName(c.opts.relation)})` : "");
+const lengthText = (d) => { if (!d.start || !d.end) return ""; const n = diffDays(d.start, d.end); return n >= 14 ? plural(Math.round(n / 7), "week") : ""; };
+
+// To do: one list, soonest first. One row per leave, one button per row.
 function hrOverview() {
-  const open = openTasks();
-  const now = open.filter((x) => dueState(x.t).g === "now"), week = open.filter((x) => dueState(x.t).g === "week"), later = open.filter((x) => dueState(x.t).g === "later");
+  const open = openTasks(), byCase = new Map();
+  open.forEach((x) => { if (!byCase.has(x.c.id)) byCase.set(x.c.id, { c: x.c, t: x.t, n: 0 }); byCase.get(x.c.id).n++; });
+  const live = (c) => !["Returned", "Done"].includes(caseStatus(c).t);
+  const who = (c) => `<button class="linkish" data-open="${c.id}">${esc(emp(c.empId).name)}</button>`;
+  const taskRowT = ({ c, t, n }) => {
+    const s = dueState(t), tx = taskText(c, t), sent = (c.notices || []).some((x) => x.key === t.key);
+    const act = hasLetter(c, t.key) && !sent ? `<button class="btn" data-letter="${c.id}|${t.key}">${c.drafts && c.drafts[t.key] ? "Finish letter" : "Write letter"}</button>`
+      : t.due ? `<button class="btn" data-task-done="${c.id}|${t.key}">Mark done</button>` : `<button class="btn" data-open="${c.id}">Open</button>`;
+    return { g: s.g, when: s.t, cls: s.cls, title: tx.label, sub: `${who(c)} · ${esc(reasonText(c))}${n > 1 ? ` · ${plural(n - 1, "more step")}` : ""}`, act };
+  };
+  const rows = { now: [], appr: [], week: [], later: [] };
+  [...byCase.values()].forEach((x) => { const r = taskRowT(x); (rows[r.g] || rows.later).push(r); });
+  D().cases.filter(live).forEach((c) => {
+    if (c.reason === "unknown") rows.appr.push({ when: "Needs you", cls: "warn", title: `Find out what kind of leave ${first(emp(c.empId).name)} needs`, sub: `${who(c)} · flagged by a manager`, act: `<button class="btn" data-open="${c.id}">Review</button>` });
+    else if (!c.approvedOn) { const d = caseDates(c); rows.appr.push({ when: "Needs approval", cls: "warn", title: `Approve ${emp(c.empId).name}'s leave`, sub: `${esc(reasonText(c))}${d.end ? `, ${range(d.start, d.end)}` : ""}`, act: `<button class="btn" data-open="${c.id}">Review</button>` }); }
+  });
+  const main = [...rows.now, ...rows.appr, ...rows.week], late = rows.now.filter((r) => r.cls === "bad").length;
+  if (main.length) main[0].act = main[0].act.replace('class="btn"', 'class="btn primary"');
+  const row = (r) => `<div class="todo-row"><span class="todo-when ${r.cls}">${esc(r.when)}</span><div class="todo-t"><b>${esc(r.title)}</b><span>${r.sub}</span></div><div class="todo-act">${r.act}</div></div>`;
+  const rec = deadlineRecord();
+  const sum = main.length ? `${main.length} ${main.length === 1 ? "thing needs" : "things need"} you this week.${late ? ` <b class="bad-t">${late} ${late === 1 ? "is" : "are"} late.</b>` : ""}` : "Nothing needs you this week.";
   const out = D().cases.filter((c) => ["On leave", "Out today"].includes(caseStatus(c).t));
-  const back30 = D().cases.filter((c) => { if (isDays(c.reason, c.opts)) return false; const d = caseDates(c); return d.end && d.end > TODAY && diffDays(TODAY, d.end) <= 30; });
-  const active = D().cases.filter((c) => !["Returned", "Done"].includes(caseStatus(c).t));
-  const log = (D().log || []).filter((l) => l.by !== "System").slice(0, 6);
-  const sum = now.length
-    ? `<span class="bad"><b>${now.length} ${now.length === 1 ? "thing needs" : "things need"} your attention now.</b></span> ${week.length ? `${week.length} more ${week.length === 1 ? "is" : "are"} due in the next 7 days.` : ""}`
-    : week.length ? `Nothing is late. <b>${week.length}</b> ${week.length === 1 ? "thing is" : "things are"} due in the next 7 days.` : "You are all caught up.";
-  // One block per leave, so an employee with four steps due shows up once.
-  const byCase = (items) => { const m = new Map(); items.forEach((x) => { if (!m.has(x.c.id)) m.set(x.c.id, { c: x.c, ts: [] }); m.get(x.c.id).ts.push(x.t); }); return [...m.values()]; };
-  const caseBlock = ({ c, ts }) => { const e = emp(c.empId), s = dueState(ts[0]);
-    return `<div class="cgroup"><div class="cg-h"><div class="person">${avatar(e, "sm")}<div><button class="linkish" data-open="${c.id}">${esc(e.name)}</button><div class="s">${leaveTag(c.reason)}</div></div></div>${pill(s.t, s.cls)}</div>
-      <div class="queue">${ts.map((t, i) => taskRow(c, t, false, i === 0 ? "first" : true)).join("")}</div></div>`; };
-  const group = (title, color, items) => items.length ? `<div class="qgroup"><div class="qhead"><span class="dot" style="background:${color}"></span>${title} · ${items.length} ${items.length === 1 ? "step" : "steps"}</div>${byCase(items).map(caseBlock).join("")}</div>` : "";
+  const soon = D().cases.filter((c) => { const d = caseDates(c); return d.start && d.start > TODAY && diffDays(TODAY, d.start) <= 30 && live(c); }).sort((a, b) => (caseDates(a).start < caseDates(b).start ? -1 : 1));
+  const names = (list, withDate) => list.map((c) => `${esc(emp(c.empId).name)}${withDate ? " " + fmtS(caseDates(c).start) : ""}`).join(", ");
   const fd = firstDay();
-  return `${fd || `<div class="head"><div><h2 class="greet">${greeting()}, ${esc(first(S.me.name))}</h2><p class="sumline" style="margin-top:6px">${sum}</p></div></div>`}
-  ${fd && !D().cases.length ? "" : hrCards(now)}
-  <div class="grid2">
-    <section class="panel"><div class="panel-h"><h3>Your to-do list</h3><span class="small muted">Weekends and company holidays are skipped</span></div>
-      ${!open.length ? `<div class="allclear"><span class="ac-ic">${SVG(ICONS.check, 30)}</span><b>All caught up</b><span class="muted">Nothing to do. New leave requests will add their steps here.</span></div>` : ""}
-      ${group("Do now", "var(--bad)", now)}${group("Next 7 days", "var(--warn)", week)}
-      ${later.length ? `<details class="more"><summary>Show ${later.length} later ${later.length === 1 ? "item" : "items"}</summary>${group("Later", "var(--line)", later)}</details>` : ""}
-    </section>
-    <div class="stack">
-      <section class="panel"><div class="panel-h"><h3>Who is out</h3><span class="small muted">${out.length} out today · ${back30.length} back within 30 days</span></div>
-        <div class="queue">${active.map((c) => { const d = caseDates(c), s = caseStatus(c), e = emp(c.empId); return `<div class="qrow" style="grid-template-columns:minmax(0,1fr) auto"><div class="person">${avatar(e, "sm")}<div><button class="linkish" data-open="${c.id}">${esc(e.name)}</button><div class="s">${leaveTag(c.reason)}${d.end ? ` <span class="mono">${range(d.start, d.end)}</span>` : ""}</div></div></div>${pill(s.t, s.cls)}</div>`; }).join("") || '<p class="muted">Nobody is out or scheduled.</p>'}</div>
-      </section>
-      ${log.length ? `<section class="panel"><h3>Recent activity</h3><div class="queue">${log.map((l) => `<div class="qrow" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t" style="font-weight:500">${esc(l.text)}</div><div class="s">${esc(l.by)}</div></div><span class="small muted mono">${new Date(l.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" })}</span></div>`).join("")}</div></section>` : ""}
-    </div>
-  </div>`;
+  return `${fd || `<div class="todo-head"><h2 class="greet">${greeting()}, ${esc(first(S.me.name))}</h2><p class="sumline">${sum}</p>${rec.total ? `<p class="small muted rec-line">${rec.met} of ${rec.total} legal deadlines met on time.</p>` : ""}</div>`}
+  ${fd && !D().cases.length ? "" : `<section class="todo" aria-label="Your to-do list">
+    ${main.length ? main.map(row).join("") : `<div class="allclear"><span class="ac-ic">${SVG(ICONS.check, 30)}</span><b>All caught up</b><span class="muted">${rows.later.length ? "Nothing is due this week." : "Nothing to do. New leave requests will add their steps here."}</span></div>`}
+    ${rows.later.length ? `<details class="todo-later"><summary><span>${plural(rows.later.length, "more leave")} with steps later, none due this week</span><span class="linkish">Show them</span></summary>${rows.later.map(row).join("")}</details>` : ""}
+  </section>
+  <p class="outline">${out.length ? `<span><b>Out today:</b> ${names(out)}</span>` : `<span><b>Out today:</b> nobody</span>`}${soon.length ? `<span><b>Starting soon:</b> ${names(soon, true)}</span>` : ""}<button class="linkish" data-tab="cases">All leaves</button></p>`}`;
 }
 
 // A new real workspace opens on a welcome and three setup steps, until they are done.
@@ -436,12 +441,13 @@ function hrCases() {
   const groups = { open: (s) => s.t !== "Returned", past: (s) => s.t === "Returned", all: () => true };
   const shown = D().cases.filter((c) => groups[F](caseStatus(c)) && (!q || emp(c.empId).name.toLowerCase().includes(q)));
   const count = (k) => D().cases.filter((c) => groups[k](caseStatus(c))).length;
-  return `<div class="head"><div><h2>Leaves</h2><p>Every request, where it came from, and what is left to do.</p></div><div class="btns"><button class="btn primary" data-tab="plan">Plan a leave</button></div></div>
+  return `<div class="head"><div><h2>Leaves</h2><p>Everyone on leave or asking for it.</p></div></div>
   <div class="filters"><div class="seg" role="group" aria-label="Show">${[["open", "Current and upcoming"], ["past", "Returned"], ["all", "All"]].map(([k, n]) => `<button data-lfilter="${k}" aria-pressed="${F === k}">${n} <span class="muted">${count(k)}</span></button>`).join("")}</div>
     ${D().cases.length > 8 ? `<input type="search" id="lv-q" placeholder="Find an employee" value="${esc(UI.leavesQ || "")}" aria-label="Find an employee">` : ""}</div>
-  <section class="panel"><div class="tw"><table class="cards"><thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Status</th><th>To do</th></tr></thead><tbody>
-  ${shown.map((c) => { const d = caseDates(c), s = caseStatus(c), e = emp(c.empId); const late = c.tasks.filter((t) => !t.done && t.due && t.due <= TODAY).length; const left = c.tasks.filter((t) => !t.done && !t.optional).length;
-    return `<tr class="click" data-open="${c.id}" tabindex="0"><td class="full"><div class="person">${avatar(e, "sm")}<div><b>${esc(e.name)}</b><div class="small muted">${esc(e.role)} · from ${{ hr: "HR", employee: "employee", manager: "manager" }[c.source]}</div></div></div></td><td data-l="Type">${leaveTag(c.reason)}</td><td data-l="Dates" class="small">${d.end ? `<span class="mono">${range(d.start, d.end)}</span>` : '<span class="muted">Not set yet</span>'}</td><td data-l="Status"><div class="btns" style="gap:4px">${pill(s.t, s.cls)}${c.reason === "unknown" || s.t === "Returned" ? "" : c.approvedOn ? pill("✓ Approved", "ok") : pill("Needs approval", "warn")}</div></td><td data-l="To do">${late ? pill(late + " late", "bad") : left ? pill(left + " open", "") : pill("All done", "ok")}</td></tr>`; }).join("") || `<tr><td colspan="5" class="muted">${D().cases.length ? "Nothing here." : "No leaves yet."}</td></tr>`}
+  <section class="panel"><div class="tw"><table class="cards"><thead><tr><th>Employee</th><th>Leave</th><th>Dates</th><th>Status</th></tr></thead><tbody>
+  ${shown.map((c) => { const d = caseDates(c), s = caseStatus(c), e = emp(c.empId); const late = c.tasks.filter((t) => !t.done && !t.optional && t.due && t.due < TODAY).length;
+    const st = late ? pill(`${plural(late, "step")} late`, "bad") : c.reason === "unknown" ? pill("Needs you", "warn") : !c.approvedOn && s.t !== "Returned" ? pill("Needs approval", "warn") : pill(s.t, s.cls);
+    return `<tr class="click" data-open="${c.id}" tabindex="0"><td class="full"><div class="person">${avatar(e, "sm")}<div><b>${esc(e.name)}</b><div class="small muted">${esc(e.role)}</div></div></div></td><td data-l="Leave">${esc(reasonText(c))}</td><td data-l="Dates">${d.end ? range(d.start, d.end) : '<span class="muted">Not set yet</span>'}</td><td data-l="Status">${st}</td></tr>`; }).join("") || `<tr><td colspan="4" class="muted">${D().cases.length ? "Nothing here." : "No leaves yet."}</td></tr>`}
   </tbody></table></div></section>`;
 }
 /* ---------- EDD filing help ---------- */
@@ -639,31 +645,63 @@ function printLetter() {
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 50);
 }
 
+// One leave: what it is, the three answers HR needs, the next step, and everything else folded under More.
 function hrCase(c) {
   if (!c) { UI.caseId = null; return hrCases(); }
-  const e = emp(c.empId), s = caseStatus(c);
-  const items = c.tasks.map((t) => taskRow(c, t, false)).join("");
-  let body;
+  if (UI.caseOpenFor !== c.id) { UI.caseOpenFor = c.id; UI.caseOpen = {}; }
+  const e = emp(c.empId), s = caseStatus(c), d = caseDates(c), O = UI.caseOpen;
+  const openTs = c.tasks.filter((t) => !t.done && !t.optional).sort((a, b) => ((a.due || "9999") < (b.due || "9999") ? -1 : 1));
+  const sec = (key, title, note, body) => body ? `<details class="more-sec" id="more-${key}" data-mkey="${key}" ${O[key] ? "open" : ""}><summary><span class="ms-t">${title}</span><span class="ms-n">${note}</span></summary><div class="ms-b">${body}</div></details>` : "";
+  const steps = `<div class="queue">${c.tasks.map((t) => taskRow(c, t, false)).join("")}</div>`;
+  const stepsNote = openTs.length ? `${plural(openTs.length, "step")} open${openTs[0].due ? `, next due ${fmtS(openTs[0].due)}` : ""}` : "All done";
+  const notes = `<div class="field"><label for="hrnote" class="sr-only">Private HR notes</label><textarea id="hrnote" data-casenote="${c.id}" placeholder="Only HR sees this. Saves when you click away.">${esc(c.hrNote || "")}</textarea></div>`;
+  const summary = [reasonText(c), d.end ? range(d.start, d.end) : "", lengthText(d)].filter(Boolean).join(" · ");
+  const head = `<div class="case-head"><button class="linkish" data-back>← All leaves</button><div class="person" style="margin-top:12px">${avatar(e, "lg")}<div><h2>${esc(e.name)}</h2><p class="case-sum">${esc(summary)}</p></div><span class="case-pill">${pill(s.t, s.cls)}</span></div></div>`;
   if (c.reason === "unknown") {
     const CV = UI.conv.caseId === c.id ? UI.conv : { draft: null }, cd = CV.draft && CV.draft.reason !== "unclear" ? CV.draft : null;
-    body = `<section class="panel"><h3>What kind of leave is this?</h3><p class="muted small">${esc(emp(e.mgr)?.name || "A manager")} flagged this on ${fmt(c.requested)}${c.notes ? `: “${esc(c.notes)}”` : ""}. Talk with ${esc(first(e.name))}, then pick the leave type to see the plan and the notices you owe.</p>
+    const next = `<section class="panel nextstep"><span class="eyebrow">Next step</span><h3>What kind of leave is this?</h3><p class="muted small">${esc(emp(e.mgr)?.name || "A manager")} flagged this on ${fmt(c.requested)}${c.notes ? `: “${esc(c.notes)}”` : ""}. Talk with ${esc(first(e.name))}, then pick the leave type to see the plan and the notices you owe.</p>
       ${S.ai.on && c.notes ? `<div class="btns"><button class="btn" data-suggest="${c.id}" ${CV.busy ? "disabled" : ""}>✦ ${CV.busy ? "Reading the note" : "Suggest from the manager's note"}</button></div>` : ""}
       ${CV.error ? `<p class="err">${esc(CV.error)}</p>` : ""}${CV.draft ? `<div class="cp-note">${CV.draft.reason === "unclear" ? "The note does not say enough to tell. Ask the employee." : `<b>Clerk suggests:</b> ${esc(describeDraft(CV.draft))}. Check it before saving.`}</div>` : ""}
       <div class="row"><div class="field"><label for="cv-reason">Leave type</label><select id="cv-reason">${reasonOptions(cd ? cd.reason : "own_health", "hr")}</select></div><div class="field"><label for="cv-start">Start date</label><input type="date" id="cv-start" value="${cd && cd.start ? cd.start : addDays(TODAY, 7)}"></div></div>
       <div class="btns"><button class="btn primary" data-convert="${c.id}">Set leave type</button></div></section>`;
-  } else {
-    const p = planFor(c);
-    body = `${intakePanel(c, e)}<section class="panel"><div class="panel-h"><h3>The plan</h3><span class="small muted">${leaveTag(c.reason)}${c.opts.relation && REASONS[c.reason].rel ? " " + esc(relName(c.opts.relation)) : ""}</span></div>${timelineHTML(p)}${payHTML(p)}</section>
-    ${eddSteps(c, p) ? `<section class="panel">${eddPanel(c, p, false)}</section>` : ""}
-    <section class="panel"><h3>Does ${esc(first(e.name))} qualify?</h3>${eligHTML(p, c.reason)}${factsHTML(p)}</section>`;
+    return `<div class="case1">${head}${letterPanel(c)}${next}<h3 class="more-h">More</h3><div class="more-list">
+      ${sec("steps", "All HR steps", stepsNote, steps)}${sec("notes", "Private HR notes", c.hrNote ? "1 note" : "None", notes)}
+      ${sec("delete", "Delete this leave", "", `<div class="btns"><button class="btn sm danger" data-delete="${c.id}">Delete this leave</button></div>`)}</div></div>`;
   }
-  return `<div class="head"><div><button class="linkish" data-back>← All leaves</button><div class="person" style="margin-top:10px">${avatar(e, "lg")}<div><h2>${esc(e.name)}</h2><p class="muted">${esc(e.role)} · hired ${fmt(e.hire)} · asked ${fmt(c.requested)}</p></div></div></div>${pill(s.t, s.cls)}</div>
-  <div class="grid2"><div class="stack">${letterPanel(c)}${body}</div>
-  <div class="stack">${approvalPanel(c)}<section class="panel"><h3>Steps for HR</h3><div class="queue">${items}</div></section>
-  ${lettersSent(c)}
-  <section class="panel"><h3>Manager's coverage plan</h3><p class="small ${c.coverage ? "" : "muted"}">${esc(c.coverage || "Nothing yet. The manager adds this from their own view.")}</p></section>
-  <section class="panel"><div class="field"><label for="hrnote">Private HR notes</label><textarea id="hrnote" data-casenote="${c.id}" placeholder="Only HR sees this. Saves when you click away.">${esc(c.hrNote || "")}</textarea></div></section>
-  ${c.reason === "unknown" ? `<section class="panel"><div class="btns"><button class="btn sm danger" data-delete="${c.id}">Delete this leave</button></div></section>` : changePanel(c)}</div></div>`;
+  const p = planFor(c);
+  const prot = p.segs.filter((x) => x.lane === "protect" && x.cls !== "none");
+  const job = p.days ? (() => { const n = p.days.filter((x) => x.protected).length; return n === p.days.length ? "Protected on every day" : n ? `Protected on ${n} of ${p.days.length} days` : "Not job protected"; })()
+    : !prot.length ? "Not job protected" : prot.reduce((m, x) => (x.end > m ? x.end : m), prot[0].end) >= d.end ? "Protected the whole time" : `Protected to ${fmtS(addDays(prot.reduce((m, x) => (x.end > m ? x.end : m), prot[0].end), -1))}`;
+  const paySeg = p.segs.find((x) => x.lane === "pay");
+  const pay = p.wba ? `The state pays about ${money(p.wba.amount)} a week` : p.pays.sdi || p.pays.pfl ? "The state pays part of their wages" : paySeg ? paySeg.label : "Unpaid";
+  const tile = (k, v, why) => `<div class="tile"><span class="tk">${k}</span><b>${esc(v)}</b>${why ? `<button class="linkish small" data-why="${why}">Why?</button>` : ""}</div>`;
+  let next;
+  if (!c.approvedOn) next = `<div class="nextwrap"><span class="eyebrow">Next step</span>${approvalPanel(c)}</div>`;
+  else if (openTs.length) { const t = openTs[0], tx = taskText(c, t), ds = dueState(t), sent = (c.notices || []).some((x) => x.key === t.key);
+    const act = hasLetter(c, t.key) && !sent ? `<button class="btn primary" data-letter="${c.id}|${t.key}">${c.drafts && c.drafts[t.key] ? "Finish letter" : "Write letter"}</button>` : t.due ? `<button class="btn primary" data-task-done="${c.id}|${t.key}">Mark done</button>` : "";
+    next = `<section class="panel nextstep"><span class="eyebrow">Next step</span><div class="panel-h"><h3>${esc(tx.label)}</h3>${pill(ds.t, ds.cls)}</div>${tx.hint ? `<p class="small muted">${esc(tx.hint)}</p>` : ""}<div class="btns">${act}</div></section>`; }
+  else next = `<section class="panel nextstep"><span class="eyebrow">Next step</span><h3>Nothing left to do</h3><p class="small muted">Every step for this leave is done.</p></section>`;
+  const fresh = c.approvedOn === TODAY || UI.appr.caseId === c.id;
+  const appr = c.approvedOn && !fresh ? approvalPanel(c).replace(/^<section class="panel[^"]*">/, "").replace(/<\/section>$/, "") : "";
+  const edd = eddSteps(c, p) ? eddPanel(c, p, false) : "";
+  const elig = `${eligHTML(p, c.reason)}${factsHTML({ ...p, warnings: [] })}`;
+  const sent = lettersSent(c).replace(/^<section class="panel"><h3>Letters sent<\/h3>/, "").replace(/<\/section>$/, "");
+  return `<div class="case1">${head}
+    ${p.warnings.map((w) => `<div class="warnbox ${w.bad ? "bad" : ""}">${esc(w.t)}</div>`).join("")}
+    <div class="tiles">${tile("Job", job, "elig")}${tile("Pay", pay, "plan")}${tile(`${e.mgr ? "Their manager" : "A manager"} sees`, "The dates, never the reason")}</div>
+    ${letterPanel(c)}${c.approvedOn && fresh ? approvalPanel(c) : ""}${next}
+    <h3 class="more-h">More</h3><div class="more-list">
+      ${sec("plan", "The plan, week by week", "Dates and pay", timelineHTML(p) + payHTML(p))}
+      ${sec("steps", "All HR steps", stepsNote, steps)}
+      ${sec("elig", `Why ${esc(first(e.name))} qualifies`, (/Does not qualify/.test(elig) ? "Does not qualify for every leave" : /Qualifies/.test(elig) ? "All checks pass" : ""), elig)}
+      ${sec("edd", `${esc(first(e.name))}'s state pay checklist`, "", edd)}
+      ${sec("appr", "Approval and messages to the manager", c.approvedOn ? `Approved ${fmtS(c.approvedOn)}` : "", appr)}
+      ${sec("letters", "Letters sent", plural((c.notices || []).length, "letter"), sent)}
+      ${sec("request", c.intake && c.intake.source === "manager" ? "The manager's note" : `In ${esc(first(e.name))}'s words`, "Clerk intake", intakePanel(c, e).replace(/^<section class="panel">/, "").replace(/<\/section>$/, ""))}
+      ${sec("coverage", "Coverage plan", c.coverage ? "Added" : "Not added yet", `<p class="small ${c.coverage ? "" : "muted"}">${esc(c.coverage || "Nothing yet. The manager adds this from their own view.")}</p>`)}
+      ${sec("notes", "Private HR notes", c.hrNote ? "1 note" : "None", notes)}
+      ${sec("change", "Change dates or delete", "", changePanel(c).replace(/^<section class="panel">/, "").replace(/<\/section>$/, ""))}
+    </div></div>`;
 }
 
 /* ---------- HR: Plan a leave ---------- */
@@ -1235,7 +1273,9 @@ function focusMark() {
 }
 function keepFocus(before, screen) {
   if (document.activeElement && document.activeElement !== document.body) return;
-  const same = screen === screenKey(), el = same && before ? document.querySelector(before) : null;
+  const same = screen === screenKey(), found = same && before ? document.querySelector(before) : null;
+  // A choice from the closed More menu is hidden now, so focus moves to the new screen's heading.
+  const el = found && !found.closest("[hidden]") ? found : null;
   if (el) { el.focus({ preventScroll: true }); return; }
   if (!same || before) {
     const h = document.querySelector("#root main h2, #root main h3, #root h1, #root h2");
@@ -1261,13 +1301,13 @@ function renderNow() {
   const tabs = document.getElementById("tabs"), list = tabsFor(S.me.role);
   tabs.hidden = list.length < 2;
   const late = S.me.role === "hr" ? lateCount() : 0;
-  // Phones get a bottom bar: up to 4 tabs, the rest under More.
-  const phone = window.matchMedia("(max-width:640px)").matches;
+  // HR sees To do, Leaves and Plan a leave; the rest sits under More. Phones show these as a bottom bar.
+  const phone = window.matchMedia("(max-width:640px)").matches, menu = phone || S.me.role === "hr";
   const tabBtn = ([k, n]) => `<button role="tab" class="${k === "myleave" && list.length > 2 && !phone ? "push" : ""}" data-tab="${k}" aria-selected="${UI.tab === k}">${n}${k === "overview" && late ? `<span class="count" title="${late} late or due today">${late}</span>` : ""}</button>`;
-  if (phone && list.length > 4) {
+  if (menu && list.length > 4) {
     const main = list.slice(0, 3), rest = list.slice(3), inRest = rest.some(([k]) => k === UI.tab);
-    tabs.innerHTML = main.map(tabBtn).join("") + `<button class="more-tab" data-more aria-expanded="${!!UI.moreOpen}" aria-selected="${inRest}">More</button>`
-      + (UI.moreOpen ? `<div class="more-menu" role="menu">${rest.map(([k, n]) => `<button role="menuitem" data-tab="${k}" aria-current="${UI.tab === k}">${n}</button>`).join("")}</div>` : "");
+    tabs.innerHTML = main.map(tabBtn).join("") + `<button class="more-tab" data-more aria-haspopup="menu" aria-expanded="${!!UI.moreOpen}" aria-selected="${inRest}">More${phone ? "" : ` ${SVG('<path d="M6 9l6 6 6-6"/>', 14)}`}</button>`
+      + `<div class="more-menu" role="menu" ${UI.moreOpen ? "" : "hidden"}>${rest.map(([k, n]) => `<button role="menuitem" data-tab="${k}" aria-current="${UI.tab === k}">${n}</button>`).join("")}</div>`;
   } else tabs.innerHTML = list.map(tabBtn).join("");
   document.body.classList.toggle("has-bottom-tabs", phone && list.length > 1);
   // The More menu opens over the Feedback button's spot, so the button steps aside while it is open.
@@ -1788,6 +1828,8 @@ document.addEventListener("click", async (ev) => {
   if (b.dataset.tab) { UI.moreOpen = false; UI.tab = b.dataset.tab; UI.caseId = null; if (b.dataset.tab === "access") { UI.users.list = null; UI.users.sample = null; } render(); window.scrollTo(0, 0); return; }
   if (b.dataset.open) { UI.tab = "cases"; UI.caseId = b.dataset.open; render(); window.scrollTo(0, 0); return; }
   if (b.hasAttribute("data-back")) { UI.caseId = null; render(); return; }
+  if (b.dataset.taskDone) { const [caseId, key] = b.dataset.taskDone.split("|"); UI.justDone = b.dataset.taskDone; act({ type: "toggleTask", caseId, key, done: true }, "Done. Nice work."); return; }
+  if (b.dataset.why) { UI.caseOpen = { ...(UI.caseOpen || {}), [b.dataset.why]: true }; render(); const el = document.getElementById("more-" + b.dataset.why); if (el) { el.scrollIntoView({ block: "start" }); el.querySelector("summary")?.focus(); } return; }
   if (b.hasAttribute("data-createcase")) {
     if (daysEmpty(UI.planner)) { toast("Add at least one day off"); return; }
     const f = UI.planner; const j = await act({ type: "createCase", empId: f.empId, reason: f.reason, opts: optsFrom(f) });
@@ -1841,6 +1883,10 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.target.matches("tr[data-open]")) ev.target.click();
   if (ev.key === "Enter" && ev.target.id === "lg-pw") { ev.preventDefault(); store.set("ll-pw", ev.target.value, sessionStorage); toast("Now tap a user to sign in"); }
 });
+document.addEventListener("toggle", (ev) => {
+  const d = ev.target; if (!d || !d.dataset || !d.dataset.mkey) return;
+  UI.caseOpen = { ...(UI.caseOpen || {}), [d.dataset.mkey]: d.open };
+}, true);
 document.addEventListener("change", (ev) => {
   const el = ev.target;
   const formName = el.closest && el.closest("[data-form]")?.dataset.form;

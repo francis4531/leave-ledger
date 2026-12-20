@@ -87,6 +87,46 @@ input[type=date]{min-width:0}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .filters input[type=search]{max-width:260px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
 .more-tab{border:0;background:none;cursor:pointer;font-weight:600;color:var(--muted)}
+/* Simpler HR screens: To do list, one-column leave page, More menu. */
+nav.tabs{overflow:visible;position:relative}
+@media (min-width:641px){
+  .tabs [data-tab="plan"]{margin-left:auto;align-self:center;background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:8px 16px}
+  .tabs [data-tab="plan"][aria-selected="true"]{box-shadow:0 0 0 3px var(--accent-soft)}
+  .tabs .more-tab{display:inline-flex;align-items:center;gap:4px;padding:10px 12px}
+  .tabs .more-menu{position:absolute;right:16px;top:100%;z-index:30;margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);display:flex;flex-direction:column;min-width:200px;padding:6px}
+  .tabs .more-menu button{border:0;text-align:left;padding:10px 12px;border-radius:6px;color:var(--ink)}
+  .tabs .more-menu button[aria-current="true"]{background:var(--accent-soft)}
+}
+.todo-head{margin:8px 0 22px}.todo-head .sumline{font-size:1.15rem;color:var(--muted);margin:6px 0 2px}.rec-line{margin:0}
+.todo{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.todo-row{display:flex;align-items:center;gap:12px 20px;padding:18px 22px;border-top:1px solid var(--line);flex-wrap:wrap}
+.todo > .todo-row:first-child{border-top:0}
+.todo-when{flex:0 0 120px;font-size:.88rem;font-weight:600;color:var(--muted)}.todo-when.bad{color:var(--bad)}.todo-when.warn{color:var(--warn)}
+.todo-t{flex:999 1 320px;display:flex;flex-direction:column}.todo-t b{font-size:1.05rem}.todo-t span{color:var(--muted);font-size:.92rem}
+.todo-act .btn{min-width:140px;min-height:44px}
+.todo-later{border-top:1px solid var(--line)}.todo-later > summary{display:flex;justify-content:space-between;gap:12px;padding:14px 22px;background:var(--sunk);cursor:pointer;color:var(--muted);list-style:none}
+.todo-later > summary::-webkit-details-marker{display:none}.todo-later[open] > summary .linkish{visibility:hidden}
+.outline{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;color:var(--muted);margin:20px 0 0}.outline b{color:var(--ink)}
+.case1{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.case-head .person{align-items:flex-start}.case-head h2{margin:0}.case-sum{margin:4px 0 0;font-size:1.1rem;color:var(--muted)}.case-pill{margin-left:auto}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.tile .tk{font-size:.85rem;color:var(--muted)}
+@media (max-width:640px){.tiles{grid-template-columns:minmax(0,1fr)}}
+.eyebrow{display:block;font-size:.85rem;font-weight:600;color:var(--accent);margin-bottom:2px}
+section.panel.nextstep,.nextwrap > section.panel{border:2px solid var(--accent);border-radius:16px}
+.nextwrap > .eyebrow{margin:0 0 6px 4px}
+.nextstep h3,.nextwrap h3{font-size:1.35rem}
+.more-h{font-size:.9rem;color:var(--muted);margin:10px 0 -6px}
+.more-list{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.more-sec{border-top:1px solid var(--line)}.more-sec:first-child{border-top:0}
+.more-sec > summary{display:flex;align-items:center;gap:12px;padding:14px 18px;cursor:pointer;min-height:52px;list-style:none}
+.more-sec > summary::-webkit-details-marker{display:none}
+.more-sec > summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);margin-left:4px;transition:transform .15s}
+.more-sec[open] > summary::after{transform:rotate(45deg)}
+.ms-t{flex:1;font-weight:600}.ms-n{color:var(--muted);font-size:.9rem;text-align:right}
+.ms-b{padding:4px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
 .letter-item summary{font-weight:600}
 </style>
