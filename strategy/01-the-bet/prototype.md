@@ -50,8 +50,8 @@ Stop, or pivot to an add-on inside a payroll platform, if any of these happen:
 
 | # | Evidence that kills or changes the bet | Check by |
 |---|---|---|
-| 1 | Fewer than 3 of 10 interviewed California office managers or HR generalists handled a CFRA or PDL leave in the last 12 months and called it painful | Nov 23, 2026 |
-| 2 | Fewer than 2 of those 10 would pay at least $2 per employee per month (our price; was $4 when first set, $3 on Nov 3, $2 on Nov 4) or a flat monthly price of similar size | Nov 23, 2026 |
+| 1 | Fewer than 3 of 10 interviewed California office managers or HR generalists handled a CFRA or PDL leave in the last 12 months and called it painful | May 31, 2027 (moved from Nov 23, 2026 on Dec 11) |
+| 2 | Fewer than 2 of those 10 would pay at least $2 per employee per month (our price; was $4 when first set, $3 on Nov 3, $2 on Nov 4) or a flat monthly price of similar size | May 31, 2027 (moved from Nov 23, 2026 on Dec 11) |
 | 3 | Gusto or Rippling ships California-specific leave stacking with a notice clock before Leave Ledger has 5 paying employers | Ongoing; review monthly |
 | 4 | AI intake classifies under 90% of a 50-case golden set into the right leave type | Built and tested in Module 4 |
 

@@ -4,7 +4,7 @@
 
 **The bet:** California leave of absence management for employers with 5 to 200 employees.
 **Last updated:** Nov 24, 2026 (Week 6)
-**Customer interviews:** 0 of 10 (kill criteria check on Nov 23, 2026)
+**Customer interviews:** 0 of 10 (kill criteria check on May 31, 2027; moved from Nov 23, 2026)
 **Partner challenges done:** 0 of 6
 
 ---
@@ -33,8 +33,8 @@
 - **Confidence:** L (until 10 customer interviews)
 - **Prototype:** Netlify test site, 10 test accounts (link in `01-the-bet/prototype.md`)
 - **Kill criterion 4 (Clerk 90% on leave type):** Passed on Nov 3, 100% of 50 cases, on a test set we wrote ourselves. Real phrasings still owed (see M4).
-- **Kill Criteria:** Under 3 of 10 interviewees feel the pain, or under 2 of 10 would pay $2 per employee per month (our price), by Nov 23; or a payroll platform ships California leave stacking before we have 5 paying employers.
-- **Kill criteria check (Nov 23):** the date passed with 0 of 10 interviews recorded, so criteria 1 and 2 are unproven, not passed. New date or verdict is Week 6 decision 1.
+- **Kill Criteria:** Under 3 of 10 interviewees feel the pain, or under 2 of 10 would pay $2 per employee per month (our price), by May 31, 2027; or a payroll platform ships California leave stacking before we have 5 paying employers.
+- **Kill criteria check (May 31, 2027):** the Nov 23 date passed with 0 of 10 interviews recorded, so criteria 1 and 2 are unproven, not passed. Decided Dec 11: same bars, new date May 31, 2027.
 - **Changed by Nov 2 product decisions:** first segment narrowed to 5 to 49 employees (state leaves only, no FMLA), owner is the buyer, price set at $3 per employee per month (free for 1 to 4), lowered to $2 on Nov 4. Kill criterion 2 follows the price we will charge: $4, then $3 (Nov 3), now $2 (Nov 4).
 
 → Details: [`01-the-bet/`](01-the-bet/)
@@ -108,6 +108,7 @@
 - **Horizon 2 (Next):** Mar to Aug 2027. 5 paying employers at $2 with annual bank transfer prepay (billing not built), Gusto two-way sync and listing (no leave app in Gusto's embedded partner category on Nov 24), Clerk answers for employees in English and Spanish after a second AI provider is scored, never-build line and code review gate before SB 947 (July 1, 2027).
 - **Horizon 3 (Bet):** Sept 2027 to May 2028. The dispute-ready record with Clerk-drafted notices HR signs, opt-in California benchmarks after 25 companies, a bookkeeper, PEO and lawyer referral channel, rules ready for PFL for a designated person (July 2028).
 - **Board Narrative:** California's 328,201 employers with 5 to 49 employees owe state leave rules that FMLA-shaped tools and payroll add-ons do not handle; Leave Ledger turns "I need time off" into the right leaves, pay and on-time notices for $2 per employee per month, with Clerk doing the paperwork and a person making every decision. The ask is not money yet: 10 interview introductions, a lawyer review budget (no quote yet) and agreed stop lines for the next 90 days.
+- **Horizon 1 Metric (decided Dec 11):** recorded interviews (target 10 by May 31, 2027) and real intakes (target the first 50). Today 0 and 0.
 - **Key Metric:** Paying employers who ran a real leave with every required notice on time. Today 0. Target 5 by Aug 2027 (the kill criterion 3 line). Size check (estimate): 100% of the segment at $2 and 20 employees each is about $158 million a year; 100 companies is about $48,000 a year. Draft, for partner challenge.
 
 → Details: [`06-the-pitch/`](06-the-pitch/)
@@ -116,10 +117,7 @@
 
 ## Open decisions (Week 6)
 
-1. **Kill criteria after Nov 23.** The check date passed with 0 of 10 interviews recorded (carried from Week 5). Record any interviews already held in `strategy/` (count, payroll provider, felt the pain, would pay $2), set a new check date (proposed Jan 31, 2027) with the same bars, or treat criteria 1 and 2 as failed and move to an add-on inside a payroll platform?
-2. **Before the first design partner.** Four-year intake records and jury duty and voting categories (decided Nov 11) are still not built, and AI coding sessions wrote 37 of the last 50 commits with no review gate (carried from Week 5). Build both owed items and require your approval by pull request for the protected rules before any real data, build them but keep direct pushes, or change either decision?
-3. **Never-build line in the pitch.** Carried from Week 5. Commit in writing, on the site and in the pitch, that Leave Ledger will never score, rank or predict employees by leave use and never feed discipline or performance decisions (SB 947 applies July 1, 2027), commit with exceptions, or leave it out of the pitch?
-4. **Key metric and the ask.** The M6 draft proposes one key metric (paying employers who ran a real leave with every notice on time, 5 by Aug 2027) and an ask of introductions, a lawyer review budget and agreed stop lines, not money. Accept both, change the metric (for example interviews or real intakes for Horizon 1), or ask for money now?
+All four decided Dec 11, 2026 (see [`decisions.md`](decisions.md)): kill criteria check moved to May 31, 2027 with the same bars; owed builds shipped and the review gate is in place; never-build line on the site and in the pitch; the ask accepted, with interviews and real intakes as the Horizon 1 metric.
 
 ## Changelog
 

@@ -12,7 +12,7 @@
 
 ## Roadmap
 
-Dates assume Horizon 1 starts Dec 1, 2026. Confidence is how sure we are the initiative hits its metric, not whether we can do the work.
+Dates assume Horizon 1 starts Dec 1, 2026. Decided Dec 11: the kill criteria check moved to May 31, 2027 with the same bars, and Horizon 1 is measured by recorded interviews and real intakes; paying employers stays the key metric from Horizon 2. Confidence is how sure we are the initiative hits its metric, not whether we can do the work.
 
 ### Horizon 1 · Now (0-3 months)
 *Quick wins. Ship with existing capabilities.*
