@@ -74,6 +74,7 @@ export function applyMap(body, map) {
     const o = {};
     for (const f of FIELDS) if (!["name", "first_name", "last_name"].includes(f.key)) o[f.key] = get(r, f.key);
     o.name = get(r, "name") || [get(r, "first_name"), get(r, "last_name")].filter(Boolean).join(" ");
+    if (Number.isInteger(r.line)) o.line = r.line;
     return o;
   });
 }
@@ -115,10 +116,11 @@ export function parseGrid(text) {
 }
 // Some exports put a title or a blank line above the headings. Use the first row that looks like headings.
 export function gridFromRows(rows) {
-  const clean = rows.map((r) => r.map((c) => String(c ?? "").trim())).filter((r) => r.some((c) => c));
+  // Each row remembers its line in the file, so errors point at the right line even with blank lines or a title above.
+  const clean = rows.map((r, i) => Object.assign(r.map((c) => String(c ?? "").trim()), { line: i + 1 })).filter((r) => r.some((c) => c));
   let h = 0;
   for (let i = 0; i < Math.min(clean.length, 10); i++) { const m = autoMap(clean[i]); if (Object.keys(m).length >= 2) { h = i; break; } }
-  return { header: clean[h] || [], body: clean.slice(h + 1) };
+  return { header: clean[h] ? [...clean[h]] : [], body: clean.slice(h + 1) };
 }
 // One step: read, match columns automatically, and turn rows into fields.
 export function parseTable(text) {
@@ -129,8 +131,18 @@ export function parseTable(text) {
 // "Rivera, Jamie" becomes "Jamie Rivera", as many payroll exports list names last name first.
 const flipName = (n) => { n = String(n || "").trim().replace(/\s+/g, " "); const m = n.match(/^([^,]+),\s*([^,]+)$/); return m ? `${m[2]} ${m[1]}` : n; };
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 function toDate(s) {
   s = String(s || "").trim();
+  // A time after the date, as Excel and payroll exports add: "5/20/2024 12:00 AM", "2024-05-20 00:00:00", "2024-05-20T00:00:00Z".
+  const tm = s.match(/^(.+?)[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*([AaPp][Mm])?\s*(Z|[+-]\d{2}:?\d{2})?$/);
+  if (tm) s = tm[1].trim();
+  // Month names: "May 20, 2024", "May 20 2024", "20-May-2024", "20 May 2024", "Sept. 3, 2024".
+  let mn = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/), mi;
+  if (mn && (mi = MONTHS.indexOf(mn[1].slice(0, 3).toLowerCase())) >= 0) s = `${mn[3]}-${mi + 1}-${mn[2]}`;
+  else if ((mn = s.match(/^(\d{1,2})[\s-]([A-Za-z]{3,9})\.?[\s-](\d{4})$/)) && (mi = MONTHS.indexOf(mn[2].slice(0, 3).toLowerCase())) >= 0) s = `${mn[3]}-${mi + 1}-${mn[1]}`;
+  // 2024/05/20 and 2024.05.20 read like 2024-05-20; 05-20-2024 and 05.20.2024 read like 5/20/2024 (month first, as in the US).
+  s = s.replace(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/, "$1-$2-$3").replace(/^(\d{1,2})[-.](\d{1,2})[-.](\d{2}|\d{4})$/, "$1/$2/$3");
   if (/^[2-7]\d{4}(\.\d+)?$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5).toISOString().slice(0, 10); // Excel date number
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/), y, mo, d;
   if (m) [, y, mo, d] = m; else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/))) { [, mo, d, y] = m; if (y.length === 2) y = (+y > 50 ? "19" : "20") + y; } else return null;
@@ -146,7 +158,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5
 export function checkRows(rows, existing, today, limit = 250) {
   const lower = (s) => String(s || "").trim().toLowerCase();
   const byEmail = new Map(existing.filter((e) => e.email).map((e) => [lower(e.email), e]));
-  const seen = new Set();
+  const seen = new Set(), lines = new Set();
   const out = rows.slice(0, 1000).map((r, i) => {
     const errors = [], warnings = [], data = {};
     data.name = flipName(r.name).slice(0, 80);
@@ -155,7 +167,7 @@ export function checkRows(rows, existing, today, limit = 250) {
     if (!data.email) errors.push("Email is missing"); else if (!EMAIL_RE.test(data.email)) errors.push("Email does not look right");
     else if (seen.has(data.email)) errors.push("Same email as an earlier row"); else seen.add(data.email);
     data.hire = toDate(r.hire_date);
-    if (!r.hire_date) errors.push("Hire date is missing"); else if (!data.hire) errors.push("Hire date should look like 2024-05-20 or 5/20/2024"); else if (data.hire > today) errors.push("Hire date is in the future");
+    if (!r.hire_date) errors.push("Hire date is missing"); else if (!data.hire) errors.push("Hire date should look like 2024-05-20, 5/20/2024 or May 20, 2024"); else if (data.hire > today) errors.push("Hire date is in the future");
     data.role = String(r.job_title || "").trim().slice(0, 80);
     const wk = num(r.weekly_hours, 1, 80), day = num(r.hours_per_day, 1, 24), h12 = num(r.hours_worked_last_12_months, 0, 4000), sick = num(r.sick_hours_balance, 0, 400), hq = num(r.highest_quarter_wages, 0, 1e6);
     if (Number.isNaN(wk)) errors.push("Weekly hours should be 1 to 80"); else data.weeklyHours = wk;
@@ -170,7 +182,8 @@ export function checkRows(rows, existing, today, limit = 250) {
     }
     data.mgrName = flipName(r.manager_name).slice(0, 80); data.mgrEmail = lower(r.manager_email).slice(0, 120);
     const match = data.email ? byEmail.get(data.email) : null;
-    return { line: i + 2, action: errors.length ? "skip" : match ? "update" : "add", data, errors, warnings, match: match ? match.id : null };
+    const line = Number.isInteger(r.line) && r.line > 0 && !lines.has(r.line) ? r.line : i + 2; lines.add(line);
+    return { line, action: errors.length ? "skip" : match ? "update" : "add", data, errors, warnings, match: match ? match.id : null };
   });
   // Managers can be anyone already in Leave Ledger or anyone in this file.
   const pool = [...existing.map((e) => ({ id: e.id, name: e.name, email: lower(e.email) })),

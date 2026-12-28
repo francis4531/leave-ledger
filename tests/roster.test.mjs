@@ -1,5 +1,5 @@
 // Roster import (template, reader, row checks) and the manager's notice.
-import { test } from "node:test";
+import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { templateCSV, parseTable, checkRows, COLUMNS } from "../public/roster.mjs";
 import { managerNotice, sensitiveNote, nextWorkday } from "../public/notices.mjs";
@@ -125,4 +125,23 @@ wb.save(${JSON.stringify(f)})`]);
   const out = checkRows(applyMap(g.body, autoMap(g.header)), [], TODAY);
   assert.deepEqual(out.map((r) => [r.data.name, r.data.email, r.data.hire, r.action]), [["Jamie Rivera", "jamie@x.co", "2021-03-15", "add"], ["Sam O'Brien & Co", "sam@x.co", "2024-08-05", "add"]]);
   assert.equal(out[1].data.mgr, "row:2");
+});
+
+describe("roster dates and line numbers from real exports", () => {
+  test("reads the date formats payroll and spreadsheet exports produce", () => {
+    const good = ["2024-05-20", "5/20/2024", "5/20/24", "5/20/2024 12:00 AM", "2024-05-20 00:00:00", "2024-05-20T00:00:00Z", "2024/05/20", "05-20-2024", "May 20, 2024", "May 20 2024", "20-May-2024", "20 May 2024", "45432"];
+    const csv = "name,email,hire_date\n" + good.map((d, i) => `P${i} Q,p${i}@x.co,"${d}"`).join("\n");
+    const rows = checkRows(parseTable(csv).rows, [], "2026-12-28");
+    rows.forEach((r, i) => assert.equal(r.data.hire, "2024-05-20", good[i]));
+    assert.equal(checkRows(parseTable('name,email,hire_date\nA B,a@x.co,"Sept. 3, 2024"').rows, [], "2026-12-28")[0].data.hire, "2024-09-03");
+  });
+  test("still refuses dates that do not exist or are ambiguous the wrong way", () => {
+    const bad = ["2/30/2024", "20/05/2024", "May 32, 2024", "Foo 20, 2024", "2024-13-01", "soon"];
+    const csv = "name,email,hire_date\n" + bad.map((d, i) => `P${i} Q,p${i}@x.co,"${d}"`).join("\n");
+    checkRows(parseTable(csv).rows, [], "2026-12-28").forEach((r, i) => assert.equal(r.action, "skip", bad[i]));
+  });
+  test("errors point at the line in the file, even with a title and blank lines above", () => {
+    const rows = checkRows(parseTable("Employee export\n\nname,email,hire_date\n\nA A,a@x.co,2020-01-01\n,,\nB B,b@x.co,someday").rows, [], "2026-12-28");
+    assert.deepEqual(rows.map((r) => r.line), [5, 7]);
+  });
 });
