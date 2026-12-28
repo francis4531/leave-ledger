@@ -957,3 +957,23 @@ describe("jury duty and voting time", () => {
     assert.equal(v.reason, "vote"); assert.equal(v.hours, 2);
   });
 });
+
+describe("leave request checks", () => {
+  test("a start date far outside this century is refused, not a server error", async () => {
+    const s = testSite();
+    const hr = await signedIn(s, "grace@mesaverde.example");
+    for (const start of ["9999-12-31", "1899-06-01"]) {
+      const r = await hr.post("/api/action", { type: "createCase", empId: "e8", reason: "sick", opts: { start, hours: 8 } });
+      assert.equal(r.status, 400, start);
+    }
+    const days = await hr.post("/api/action", { type: "createCase", empId: "e8", reason: "family_care", opts: { pattern: "days", relation: "parent", dates: [{ d: "9999-12-30", h: 8 }] } });
+    assert.equal(days.status, 400);
+  });
+  test("family care and bereavement take only the family members the law lists", async () => {
+    const s = testSite();
+    const hr = await signedIn(s, "grace@mesaverde.example");
+    assert.equal((await hr.post("/api/action", { type: "createCase", empId: "e8", reason: "family_care", opts: { start: "2027-03-01", weeks: 2, relation: "neighbor" } })).status, 400);
+    assert.equal((await hr.post("/api/action", { type: "createCase", empId: "e8", reason: "bereavement", opts: { start: "2027-03-01", days: 5, relation: "designated" } })).status, 400, "a designated individual is for care, not bereavement");
+    assert.equal((await hr.post("/api/action", { type: "createCase", empId: "e8", reason: "family_care", opts: { start: "2027-03-01", weeks: 2, relation: "designated" } })).status, 200);
+  });
+});

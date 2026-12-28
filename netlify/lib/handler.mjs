@@ -132,7 +132,12 @@ function validOpts(reason, o) {
   } else if (o.pattern != null && o.pattern !== "block") return "Unknown leave pattern";
   // A real calendar date, so 2026-02-31 is refused rather than rolled into March.
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.start || "") || !realDate(o.start)) return "Pick the first day off.";
+  // Years far out roll past 9999 when days are added, which date math cannot read back. Leave plans live in this century.
+  if (o.start < "2000-01-01" || o.start > "2099-12-31" || (o.pattern === "days" && o.dates.some((x) => x.d < "2000-01-01" || x.d > "2099-12-31"))) return "Pick a date between 2000 and 2099.";
   if (o.relation != null && (typeof o.relation !== "string" || o.relation.length > 20)) return "Unknown family member";
+  // Family care and bereavement cover only the family members the law lists; the screens and Clerk offer just those.
+  const relList = E.REASONS[reason].rel && E.REL[E.REASONS[reason].rel];
+  if (relList && o.relation != null && !relList.some(([k]) => k === o.relation)) return "Unknown family member";
   const n = (v, lo, hi) => Number.isFinite(+v) && +v >= lo && +v <= hi;
   if (!n(o.weeks ?? 1, 1, 52) || !n(o.disWeeks ?? 1, 1, 30) || !n(o.bondWeeks ?? 0, 0, 12) || !n(o.days ?? 1, 1, reason === "jury" ? 60 : 20) || !n(o.hours ?? 1, 1, reason === "vote" ? 8 : 80)) return "Length is out of range";
   return null;
