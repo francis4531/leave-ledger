@@ -193,3 +193,23 @@ describe("separate days off", () => {
     assert.doesNotMatch(m.body + m.subject, /surgery|father|parent|caring|care for|medical condition|CFRA|PFL/i);
   });
 });
+
+describe("notice letter: what the law actually covers", () => {
+  const co = { ...D.company, headcount: 60 };
+  const vet = { name: "Priya Raman", role: "Roaster", hire: "2019-03-04", hours12: 2000, weeklyHours: 40, sick: 40, sickUsedYr: 0, cfraUsed: 0, fmlaUsed: 0, reproUsed: 0, hiQuarter: 18000 };
+  const draft = (emp, company, reason, opts) => { const P = E.buildPlan(emp, company, reason, opts); const c = { id: "x", reason, opts, requested: TODAY, tasks: E.makeTasks(reason, TODAY, P, company) }; return draftLetter("notice", c, emp, company, P, TODAY, "Grace").body; };
+  test("caring for a sibling is CFRA only: the letter does not say FMLA applies", () => {
+    const body = draft(vet, co, "family_care", { start: "2027-02-01", weeks: 4, relation: "sibling" });
+    assert.doesNotMatch(body, /You also qualify for federal FMLA/);
+    assert.match(body, /Federal FMLA does not cover care for a sibling/);
+    const parent = draft(vet, co, "family_care", { start: "2027-02-01", weeks: 4, relation: "parent" });
+    assert.match(parent, /You also qualify for federal FMLA/, "a parent is covered by FMLA");
+  });
+  test("pregnancy leave without CFRA: the letter says the bonding weeks are not protected", () => {
+    const pt = { ...vet, name: "Ana Diaz", hours12: 900 };
+    const body = draft(pt, { ...D.company, headcount: 12 }, "pregnancy_bonding", { start: "2027-02-01", disWeeks: 10, bondWeeks: 12 });
+    assert.match(body, /The bonding time after it is not protected/);
+    const full = draft(vet, { ...D.company, headcount: 12 }, "pregnancy_bonding", { start: "2027-02-01", disWeeks: 10, bondWeeks: 12 });
+    assert.doesNotMatch(full, /bonding time after it is not protected/, "with CFRA the bonding time is protected");
+  });
+});
