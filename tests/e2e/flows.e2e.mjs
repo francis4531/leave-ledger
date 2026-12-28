@@ -218,6 +218,24 @@ describe("test site", { skip }, () => {
     assert.deepEqual(errors, []);
   });
 
+  test("the Pay box on a leave only quotes state pay when the state pays", async () => {
+    const { p, errors } = await page();
+    await p.goto(S.base); await p.fill("#lg-pw", "test-pass-123"); await p.click('[data-pick="grace@mesaverde.example"]'); await p.waitForSelector("#tabs button");
+    const add = (reason, opts) => p.evaluate(async (body) => (await fetch("/api/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).status, { type: "createCase", empId: "e8", reason, opts });
+    assert.equal(await add("bereavement", { start: "2027-03-08", days: 5, relation: "parent" }), 200);
+    assert.equal(await add("vote", { start: "2027-03-16", hours: 3 }), 200);
+    await p.reload(); await p.waitForSelector("#tabs button");
+    await tab(p, "cases"); await p.click('[data-lfilter="all"]');
+    await p.click('tr[data-open]:has-text("Bereavement (Parent)"):has-text("Ben")');
+    const pay = async () => (await p.$$eval(".tile b", (e) => e.map((x) => x.textContent)))[1];
+    assert.doesNotMatch(await pay(), /state pays/i, "the state does not pay for bereavement");
+    await p.click("[data-back]");
+    await p.click('tr[data-open]:has-text("Time off to vote"):has-text("Ben")');
+    assert.equal(await pay(), "Only 2 of 3 hours paid");
+    assert.match(await p.textContent(".case-sum"), /Mar 16$/, "a one-day leave shows one date");
+    assert.deepEqual(errors, []);
+  });
+
   test("employee asks for jury duty through the guide; HR sees it with the summons step", async () => {
     const { p, errors } = await page();
     await p.goto(S.base);

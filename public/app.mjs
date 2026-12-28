@@ -114,7 +114,8 @@ const initials = (n) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toU
 const hue = (id) => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 5; };
 const avatar = (e, size = "") => `<span class="av c${hue(e.id || e.name)} ${size}" aria-hidden="true">${esc(initials(e.name))}</span>`;
 const first = (n) => n.split(" ")[0];
-const range = (a, bExcl) => `${fmtS(a)} to ${fmtS(addDays(bExcl, -1))}`;
+// A one-day span reads as that day, not "Jan 12 to Jan 12".
+const range = (a, bExcl) => { const z = addDays(bExcl, -1); return z <= a ? fmtS(a) : `${fmtS(a)} to ${fmtS(z)}`; };
 function greeting() {
   const h = +new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(new Date());
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -673,7 +674,11 @@ function hrCase(c) {
   const job = p.days ? (() => { const n = p.days.filter((x) => x.protected).length; return n === p.days.length ? "Protected on every day" : n ? `Protected on ${n} of ${p.days.length} days` : "Not job protected"; })()
     : !prot.length ? "Not job protected" : prot.reduce((m, x) => (x.end > m ? x.end : m), prot[0].end) >= d.end ? "Protected the whole time" : `Protected to ${fmtS(addDays(prot.reduce((m, x) => (x.end > m ? x.end : m), prot[0].end), -1))}`;
   const paySeg = p.segs.find((x) => x.lane === "pay");
-  const pay = p.wba ? `The state pays about ${money(p.wba.amount)} a week` : p.pays.sdi || p.pays.pfl ? "The state pays part of their wages" : paySeg ? paySeg.label : "Unpaid";
+  // Only quote the state's weekly amount when state disability or Paid Family Leave actually covers this leave.
+  const statePays = p.pays.sdi || p.pays.pfl;
+  const partial = paySeg && /^(\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) hours paid$/.exec(paySeg.sub || "");
+  const pay = statePays ? (p.wba ? `The state pays about ${money(p.wba.amount)} a week` : "The state pays part of their wages")
+    : partial && partial[1] !== partial[2] ? `Only ${paySeg.sub}` : paySeg ? paySeg.label : "Unpaid";
   const tile = (k, v, why) => `<div class="tile"><span class="tk">${k}</span><b>${esc(v)}</b>${why ? `<button class="linkish small" data-why="${why}">Why?</button>` : ""}</div>`;
   let next;
   if (!c.approvedOn) next = `<div class="nextwrap"><span class="eyebrow">Next step</span>${approvalPanel(c)}</div>`;
