@@ -91,7 +91,11 @@ export function draftLetter(key, c, emp, co, P, today, hr) {
         ? `\nCalifornia Family Rights Act (CFRA) leave. You qualify ${what}. You may take up to 12 weeks in a 12-month period; you have ${plural(el.cfra.remaining, "week")} available.${c.reason === "bonding" || c.reason === "pregnancy_bonding" ? " Bonding leave must be finished within one year of the birth or placement." : ""}`
         : `\nCalifornia Family Rights Act (CFRA) leave. You do not qualify yet. These requirements are not met:\n${el.cfra.checks.filter((x) => !x.ok).map((x) => `- ${x.t}`).join("\n")}\n${c.reason === "own_health" ? "If your condition is a disability, you may still be entitled to time off as a reasonable accommodation. Let's talk about what you need." : "We will let you know what other options may be available."}`);
     }
-    if (el.fmla.covered) {
+    // FMLA family care covers only a spouse, child or parent (29 CFR 825.113, 825.122); CFRA covers more relatives.
+    const fmlaRel = c.reason !== "family_care" || ["spouse", "child", "parent"].includes(c.opts.relation);
+    if (el.fmla.covered && el.fmla.ok && !fmlaRel) {
+      p.push(`\nFamily and Medical Leave Act (FMLA). Federal FMLA does not cover care for a ${relName(c.opts.relation).toLowerCase()}, so this time counts only as California leave.`);
+    } else if (el.fmla.covered) {
       p.push(el.fmla.ok
         ? `\nFamily and Medical Leave Act (FMLA). You also qualify for federal FMLA leave. It runs at the same time as your state leave, not in addition to it.`
         : `\nFamily and Medical Leave Act (FMLA). You do not qualify for federal FMLA leave. These requirements are not met:\n${el.fmla.checks.filter((x) => !x.ok).map((x) => `- ${x.t}`).join("\n")}`);
@@ -102,8 +106,10 @@ export function draftLetter(key, c, emp, co, P, today, hr) {
         ? `\nMedical certification. Please ask your ${c.opts.relation ? relName(c.opts.relation).toLowerCase() + "'s" : "family member's"} health care provider to complete a certification form and return it to me by ${fmt(cert.due)}. I will send you the form. It asks only whether they have a serious health condition, when it started, and how long you will need to care for them. You do not need to share a diagnosis.`
         : `\nMedical certification. Please ask your health care provider to complete a certification form and return it to me by ${fmt(cert.due)}. I will send you the form. It asks only whether there is a serious health condition, when it started, and how long you will need to be away. You do not need to share a diagnosis.`);
     }
+    // Pregnancy disability leave is protected, but bonding time after it is not when CFRA does not apply.
+    const bondUnprotected = c.reason === "pregnancy_bonding" && c.opts.bondWeeks > 0 && el.pdl.ok && !el.cfra.ok;
     p.push(prot
-      ? `\nYour rights while on leave.\n- Your group health coverage continues on the same terms as if you were working.\n- When you return, you will get the same job or a comparable one.\n- We will not retaliate against you for asking for or taking this leave.`
+      ? `\nYour rights while on leave.\n- Your group health coverage continues on the same terms as if you were working.\n- When you return, you will get the same job or a comparable one.\n- We will not retaliate against you for asking for or taking this leave.${bondUnprotected ? "\nThese protections cover your pregnancy disability leave. The bonding time after it is not protected by state or federal leave law, so the law does not hold your job or health coverage during those weeks. Let's talk about what we can do under company policy." : ""}`
       : `\nWhat this means. Because this leave is not protected by state or federal leave law, the law does not hold your job or your health coverage while you are away. We will not retaliate against you for asking. Let's talk about what we can do under company policy.`);
     if (pay.length) p.push(`\nPay while you are away. We do not pay you during this leave, but the State of California may:\n${pay.map((x) => `- ${x}`).join("\n")}\nEDD's ${P.pays.sdi && P.pays.pfl ? "brochures DE 2515 and DE 2511 explain" : P.pays.sdi ? "brochure DE 2515 explains" : "brochure DE 2511 explains"} more. I will give you a copy, and they are also at edd.ca.gov.`);
     return { subject: `Your leave request: what you qualify for`, body: p.join("\n") + `\n${sign(co, hr)}` };
@@ -204,7 +210,7 @@ export function legalSummary(c, emp, co, P, dates, hr) {
   const block = (name, b, cite) => { if (!b) return; L.push(`- ${name}: ${b.ok ? "qualifies" : "does not qualify"}${cite ? ` (${cite})` : ""}`); for (const x of b.checks || []) L.push(`    ${x.ok ? "[x]" : "[ ]"} ${x.t}`); };
   const el = P.el;
   if (c.reason === "pregnancy_bonding") block("Pregnancy Disability Leave", el.pdl, RULES.pdl.cite);
-  if (["pregnancy_bonding", "own_health", "family_care", "bonding"].includes(c.reason)) { block("CFRA", el.cfra, RULES.cfra.cite); if (el.fmla.covered) block("FMLA", el.fmla, RULES.fmla.cite); }
+  if (["pregnancy_bonding", "own_health", "family_care", "bonding"].includes(c.reason)) { block("CFRA", el.cfra, RULES.cfra.cite); if (el.fmla.covered) { block("FMLA", el.fmla, RULES.fmla.cite); if (el.fmla.ok && c.reason === "family_care" && !["spouse", "child", "parent"].includes(c.opts.relation)) L.push(`    FMLA does not cover care for a ${relName(c.opts.relation).toLowerCase()}, so this leave counts only under CFRA.`); } }
   if (["bereavement", "repro"].includes(c.reason)) block(c.reason === "repro" ? "Reproductive loss leave" : "Bereavement leave", el.short);
   if (c.reason === "sick") block("Paid sick leave", el.sick, RULES.sick.cite);
   L.push("", "Protected time and state pay");
