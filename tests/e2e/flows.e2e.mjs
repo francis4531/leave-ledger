@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { startServer } from "../../scripts/dev-server.mjs";
 
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { chromium = null; }
 const skip = chromium ? false : "Playwright is not installed";
@@ -216,6 +217,29 @@ describe("test site", { skip }, () => {
     await p.waitForSelector("text=One step closer to getting paid");
     assert.ok(await p.locator('[data-edd$="|pfl-account"]').first().isChecked(), "stays ticked after saving");
     assert.deepEqual(errors, []);
+  });
+
+  // Accessibility: axe (WCAG 2.1 A and AA plus best practices) finds nothing on any screen, in light or dark mode.
+  test("every screen passes an accessibility audit for HR, a manager and an employee", async () => {
+    const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+    const found = [];
+    const audit = async (p, where) => {
+      await p.addScriptTag({ content: AXE });
+      const v = await p.evaluate(async () => (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"] })).violations.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0].target.join(" ")}`));
+      v.forEach((x) => found.push(`${where}: ${x}`));
+    };
+    for (const scheme of ["light", "dark"]) for (const who of ["grace", "mei", "priya"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: scheme }), p = await ctx.newPage();
+      await p.goto(S.base);
+      if (who === "grace") await audit(p, `sign-in ${scheme}`);
+      await p.fill("#lg-pw", "test-pass-123"); await p.click(`[data-pick="${who}@mesaverde.example"]`); await p.waitForSelector("#tabs button");
+      for (const t of await p.$$eval("#tabs [data-tab]", (e) => e.map((x) => x.dataset.tab))) {
+        await tab(p, t); await p.waitForTimeout(150); await audit(p, `${who} ${scheme} ${t}`);
+        if (t === "cases") { await p.click("tr[data-open]"); await p.waitForSelector(".case1"); for (const s of await p.$$("details.more-sec > summary")) await s.click(); await audit(p, `${who} ${scheme} leave page`); await p.click("[data-back]"); }
+      }
+      await ctx.close();
+    }
+    assert.deepEqual(found, []);
   });
 
   test("the Pay box on a leave only quotes state pay when the state pays", async () => {

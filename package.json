@@ -17,5 +17,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "axe-core": "^4.10.2"
   }
 }
