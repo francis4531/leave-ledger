@@ -868,7 +868,7 @@ function hrEmployees() {
   const mgrSel = (e) => `<select aria-label="Manager for ${esc(e.name)}" data-emp="${e.id}|mgr"><option value="">None</option>${emps.filter((x) => x.id !== e.id).map((x) => `<option value="${x.id}" ${e.mgr === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
   return `<div class="head"><div><h2>Employees</h2><p>Who qualifies for what, as of today. Hours and sick balances come from payroll; change them right here.</p></div></div>
   ${org ? addEmployeePanel() : ""}
-  <section class="panel"><div class="tw"><table class="cards"><thead><tr><th>Employee</th><th>Hired</th><th class="num">Hours, last 12 months</th><th class="num">Family leave left</th><th class="num">Sick hours</th><th class="num">Schedule</th><th>Qualifies today for</th>${org ? "<th>Manager</th><th></th>" : ""}</tr></thead><tbody>
+  <section class="panel"><div class="tw"><table class="cards"><thead><tr><th>Employee</th><th>Hired</th><th class="num">Hours, last 12 months</th><th class="num">Family leave left</th><th class="num">Sick hours</th><th class="num">Schedule</th><th>Qualifies today for</th>${org ? `<th>Manager</th><th><span class="sr-only">Actions</span></th>` : ""}</tr></thead><tbody>
   ${D().employees.map((e) => { const el = eligibility(e, co, TODAY); const q = [["Family leave", el.cfra.ok], ...(el.fmla.covered ? [["FMLA", el.fmla.ok]] : []), ...(D().cases.some((c) => c.empId === e.id && c.reason === "pregnancy_bonding") ? [["Pregnancy leave", el.pdl.ok]] : []), ["Bereavement", el.short.ok], ["Sick leave", el.sick.ok]];
     return `<tr><td class="full"><div class="person">${avatar(e, "sm")}<div><b>${esc(e.name)}</b><div class="small muted">${esc(e.role)}${e.email ? ` · ${esc(e.email)}` : ""}</div></div></div></td><td data-l="Hired" class="small mono">${org ? `<input type="date" aria-label="Hire date for ${esc(e.name)}" data-emp="${e.id}|hire" value="${e.hire}" max="${TODAY}">` : fmt(e.hire)}</td>
   <td data-l="Hours, 12 mo" class="num"><input type="number" aria-label="Hours worked in the last 12 months for ${esc(e.name)}" id="h-${e.id}" data-emp="${e.id}|hours12" value="${e.hours12}" style="width:90px;text-align:right">${e.hoursEst ? `<div class="small muted">Estimated. Check payroll</div>` : ""}</td>
@@ -1185,6 +1185,7 @@ let ACCOUNTS = null;
 async function renderLogin() {
   setChrome(false);
   const root = document.getElementById("root");
+  if (!root._landmark) { root._landmark = new MutationObserver(() => { if (!root.querySelector("main, [role=main]") && root.firstElementChild) root.firstElementChild.setAttribute("role", "main"); }); root._landmark.observe(root, { childList: true }); }
   if (!ACCOUNTS) {
     try { ACCOUNTS = await (await fetch("/api/accounts")).json(); } catch (e) { ACCOUNTS = { accounts: [], configured: false }; }
   }
@@ -1308,11 +1309,11 @@ function renderNow() {
   const late = S.me.role === "hr" ? lateCount() : 0;
   // HR sees To do, Leaves and Plan a leave; the rest sits under More. Phones show these as a bottom bar.
   const phone = window.matchMedia("(max-width:640px)").matches, menu = phone || S.me.role === "hr";
-  const tabBtn = ([k, n]) => `<button role="tab" class="${k === "myleave" && list.length > 2 && !phone ? "push" : ""}" data-tab="${k}" aria-selected="${UI.tab === k}">${n}${k === "overview" && late ? `<span class="count" title="${late} late or due today">${late}</span>` : ""}</button>`;
+  const tabBtn = ([k, n]) => `<button class="${k === "myleave" && list.length > 2 && !phone ? "push" : ""}" data-tab="${k}" ${UI.tab === k ? 'aria-current="page"' : ""}>${n}${k === "overview" && late ? `<span class="count" title="${late} late or due today">${late}</span>` : ""}</button>`;
   if (menu && list.length > 4) {
     const main = list.slice(0, 3), rest = list.slice(3), inRest = rest.some(([k]) => k === UI.tab);
-    tabs.innerHTML = main.map(tabBtn).join("") + `<button class="more-tab" data-more aria-haspopup="menu" aria-expanded="${!!UI.moreOpen}" aria-selected="${inRest}">More${phone ? "" : ` ${SVG('<path d="M6 9l6 6 6-6"/>', 14)}`}</button>`
-      + `<div class="more-menu" role="menu" ${UI.moreOpen ? "" : "hidden"}>${rest.map(([k, n]) => `<button role="menuitem" data-tab="${k}" aria-current="${UI.tab === k}">${n}</button>`).join("")}</div>`;
+    tabs.innerHTML = main.map(tabBtn).join("") + `<button class="more-tab" data-more aria-haspopup="menu" aria-expanded="${!!UI.moreOpen}" ${inRest ? 'aria-current="page"' : ""}>More${phone ? "" : ` ${SVG('<path d="M6 9l6 6 6-6"/>', 14)}`}</button>`
+      + `<div class="more-menu" role="menu" ${UI.moreOpen ? "" : "hidden"}>${rest.map(([k, n]) => `<button role="menuitem" data-tab="${k}" ${UI.tab === k ? 'aria-current="page"' : ""}>${n}</button>`).join("")}</div>`;
   } else tabs.innerHTML = list.map(tabBtn).join("");
   document.body.classList.toggle("has-bottom-tabs", phone && list.length > 1);
   // The More menu opens over the Feedback button's spot, so the button steps aside while it is open.
@@ -1469,7 +1470,7 @@ function sampleUsers() {
       ${U.colleagues.length ? `<div class="queue">${U.colleagues.map((c) => `<div class="qrow" style="grid-template-columns:minmax(0,1fr) auto auto"><div class="small">${esc(c.email)}</div>${c.joined ? pill("Signed in", "ok") : pill("Invited", "")}<button class="btn sm" data-uncolleague="${esc(c.email)}">Remove</button></div>`).join("")}</div>` : `<p class="small muted">No colleagues invited yet.</p>`}
     </section>`}
     <section class="panel"><h3>${U.sample.length} sample users</h3>
-      <div class="tw"><table><thead><tr><th>User</th><th>Role</th><th></th></tr></thead><tbody>
+      <div class="tw"><table><thead><tr><th>User</th><th>Role</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${U.sample.map((a) => `<tr><td><div class="person">${avatar({ id: a.empId, name: a.name }, "sm")}<div><b>${esc(a.name)}</b><div class="small muted">${esc(a.label.split(" · ")[1] || "")}</div></div></div></td><td>${roleOf[a.role]}</td>
         <td>${a.email === S.me.email ? '<span class="small muted">You now</span>' : `<button class="btn sm" data-pick="${esc(a.email)}">Try as</button>`}</td></tr>`).join("")}
       </tbody></table></div>
@@ -1501,7 +1502,7 @@ function hrUsers() {
       ${U.canLock || U.domain ? `<label class="check"><input type="checkbox" data-lock ${U.domain ? "checked" : ""}>Only allow @${esc(U.domain || U.myDomain)} accounts</label><span class="hint small muted">Users must sign in with a Google Workspace account on your company domain.</span>` : `<p class="small muted">Available when you sign in with a Google Workspace account on your company domain.</p>`}`}
     </section>
     <section class="panel"><h3>${U.list.length} ${U.list.length === 1 ? "user" : "users"}</h3>
-      <div class="tw"><table><thead><tr><th>User</th><th>Employee</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
+      <div class="tw"><table><thead><tr><th>User</th><th>Employee</th><th>Role</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${U.list.map((m) => { const self = m.email === S.space.user; return `<tr><td class="small">${esc(m.email)}${self ? ' <span class="muted">(you)</span>' : ""}</td><td>${esc(nameOf(m.empId))}</td>
         <td><select aria-label="Role for ${esc(m.email)}" data-user-role="${esc(m.email)}">${Object.entries(ROLE_NAMES).map(([k, n]) => `<option value="${k}" ${m.role === k ? "selected" : ""}>${n}</option>`).join("")}</select></td>
         <td>${m.joined ? pill("Signed in", "ok") : pill("Invited", "")}</td>
