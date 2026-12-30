@@ -58,15 +58,51 @@ async function mySandbox(req, env, store) {
   return rec && rec.sandbox && !rec.disabled ? o.c : null;
 }
 
+/* ----- Saving a workspace without losing someone else's change -----
+   Every change reads the whole workspace, changes it and writes it back. Two changes at the same moment
+   (HR approves while an employee asks for leave) would otherwise let the later write erase the earlier one.
+   load() remembers the version it read; saveIf() writes only if the workspace is still at that version. */
+const tag = (D, etag) => { if (D && typeof D === "object") Object.defineProperty(D, "_etag", { value: etag || null, enumerable: false, configurable: true, writable: true }); return D; };
+async function readTagged(store, key) {
+  if (typeof store.getWithMetadata !== "function") return tag(await store.get(key, { type: "json" }), null);
+  const r = await store.getWithMetadata(key, { type: "json" });
+  return r ? tag(r.data, r.etag) : null;
+}
+// True when saved; false when someone else saved first, so the caller rereads and tries again.
+export async function saveIf(store, key, D) {
+  if (D && D._etag && typeof store.getWithMetadata === "function") {
+    const r = await store.setJSON(key, D, { onlyIfMatch: D._etag });
+    if (r && r.modified === false) return false;
+    tag(D, r && r.etag);
+    return true;
+  }
+  await store.setJSON(key, D);
+  return true;
+}
+const SAVE_TRIES = 10, backoff = (i) => new Promise((r) => setTimeout(r, 10 + Math.random() * 40 * Math.min(i + 1, 6)));
+// Reread, change and save, up to 10 times. fn returns an error message to stop without saving.
+export async function mutate(store, today, key, fn) {
+  for (let i = 0; i < SAVE_TRIES; i++) {
+    const D = await load(store, today, key);
+    if (!D) return { problem: "Not found" };
+    const problem = await fn(D, i);
+    if (problem) return { problem, D };
+    if (await saveIf(store, key, D)) return { D };
+    await backoff(i);
+  }
+  return { problem: "Someone else is changing this workspace right now. Please try again." };
+}
+
 export async function load(store, today, key = KEY, seed = true) {
-  let D = await store.get(key, { type: "json" });
+  let D = await readTagged(store, key);
   if ((!D || !D.cases) && seed) {
     D = E.sampleData(today);
     D.log = [{ at: new Date().toISOString(), by: "System", text: "Sample data loaded" }];
     await store.setJSON(key, D);
+    D = await readTagged(store, key);
   }
   // Copies made before the 2026 pay table still carry the 2025 cutoff; move them to 2026 once.
-  if (D && D.company && D.company.band90 === 19936.8) { D.company.band90 = E.PAY2026.band90; D.company.band70 = E.PAY2026.band70; await store.setJSON(key, D); }
+  if (D && D.company && D.company.band90 === 19936.8) { D.company.band90 = E.PAY2026.band90; D.company.band70 = E.PAY2026.band70; if (!(await saveIf(store, key, D))) D = await readTagged(store, key); }
   return D && D.cases ? D : null;
 }
 
@@ -759,8 +795,7 @@ async function route_(req, store, env) {
       // Preview copies: no password. The invite is the key; picking a user just switches the view.
       if (R.kind !== "preview") return err("Open the invite link you were sent to start.", 401);
       if (!acct) return err("Pick one of the users listed.");
-      const D = await load(store, today, R.key);
-      touch(D, acct.email, "persona"); await store.setJSON(R.key, D);
+      const { D } = await mutate(store, today, R.key, (X) => { touch(X, acct.email, "persona"); });
       return json(viewFor(D, acct, today, env, spaceInfo(R)), 200, { "set-cookie": sessCookie({ t: R.id, e: acct.email, ...(R.u ? { u: R.u } : {}) }, env) });
     }
     if (!env.LL_TEST_PASSWORD) return err("This site has no test password yet. Set LL_TEST_PASSWORD in Netlify, then redeploy.", 503);
@@ -881,9 +916,9 @@ async function route_(req, store, env) {
   /* ----- Workspace data: export, backups, delete (HR admins only) ----- */
   if (R.kind === "org" && route === "org/export" && req.method === "GET") {
     if (acct.role !== "hr") return err("HR only", 403);
-    R.D.log = [{ at: new Date().toISOString(), by: acct.name || R.user.name, text: "Downloaded all workspace data" }, ...(R.D.log || [])].slice(0, 200);
-    await store.setJSON(R.key, R.D);
-    return json(exportBundle(R.meta, R.D, today));
+    const { D, problem } = await mutate(store, today, R.key, (X) => { X.log = [{ at: new Date().toISOString(), by: acct.name || R.user.name, text: "Downloaded all workspace data" }, ...(X.log || [])].slice(0, 200); });
+    if (problem) return err(problem, 409);
+    return json(exportBundle(R.meta, D, today));
   }
   if (R.kind === "org" && route === "org/backups" && req.method === "GET") {
     if (acct.role !== "hr") return err("HR only", 403);
@@ -920,7 +955,7 @@ async function route_(req, store, env) {
     } else {
       const problem = await changeMembers(store, R.meta, R.D, acct, body);
       if (problem) return err(problem);
-      await store.setJSON(R.key, R.D);
+      if (!(await saveIf(store, R.key, R.D))) return err("Someone else just changed this workspace. Reload and try again.", 409);
     }
     await saveOrg(store, R.meta);
     return json({ ok: true, members: R.meta.members.map(({ sub, ...m }) => ({ ...m, joined: !!sub })), domain: R.meta.domain, ...viewFor(R.D, acct, today, env, spaceInfo(R)) });
@@ -931,7 +966,8 @@ async function route_(req, store, env) {
 
   if (route === "state" && req.method === "GET") {
     const D = await getD();
-    if (FB && touch(D, acct.email, "view")) await store.setJSON(R.key, D);
+    // Last-seen tracking only: if someone saved meanwhile, skip it rather than overwrite their change.
+    if (FB && touch(D, acct.email, "view")) await saveIf(store, R.key, D);
     return json(viewFor(D, acct, today, env, spaceInfo(R)));
   }
 
@@ -957,20 +993,26 @@ async function route_(req, store, env) {
     }
     if (g) await g.bump();
     const mk = today.slice(0, 7);
-    u.count++; u.by[acct.email] = (u.by[acct.email] || 0) + 1; u.input += res.usage.input; u.output += res.usage.output;
-    const m = u.month[mk] || { requests: 0, input: 0, output: 0, ms: 0 };
-    m.requests++; m.input += res.usage.input; m.output += res.usage.output; m.ms += res.usage.ms; u.month = { [mk]: m };
-    D.aiUsage = u;
-    if (FB) touch(D, acct.email, "intake");
-    await store.setJSON(R.key, D);
+    // Count this Clerk call on the latest copy of the workspace.
+    await mutate(store, today, R.key, (X) => {
+      const v = X.aiUsage && X.aiUsage.day === today ? X.aiUsage : { day: today, count: 0, by: {}, input: 0, output: 0, month: (X.aiUsage && X.aiUsage.month) || {} };
+      v.count++; v.by[acct.email] = (v.by[acct.email] || 0) + 1; v.input += res.usage.input; v.output += res.usage.output;
+      const vm = (v.month || {})[mk] || { requests: 0, input: 0, output: 0, ms: 0 };
+      vm.requests++; vm.input += res.usage.input; vm.output += res.usage.output; vm.ms += res.usage.ms; v.month = { [mk]: vm };
+      X.aiUsage = v; if (FB) touch(X, acct.email, "intake");
+    });
     if (route === "roster/map") return json({ map: res.map, unsure: res.unsure });
     return json({ draft: res.draft, ms: res.usage.ms });
   }
 
   if (route === "action" && req.method === "POST") {
-    const a = await req.json().catch(() => null);
-    if (!a || typeof a.type !== "string") return err("Bad request");
-    const D = await getD();
+    const raw = await req.json().catch(() => null);
+    if (!raw || typeof raw.type !== "string") return err("Bad request");
+    // Emails go out once, even if the save below has to be redone because someone else saved first.
+    const mailed = new Map(), mailOnce = async (k, msg) => { if (!mailed.has(k)) mailed.set(k, await sendMail(env, msg)); return mailed.get(k); };
+    for (let attempt = 0; ; attempt++) {
+    const a = structuredClone(raw);
+    const D = attempt === 0 && R.D && R.D._etag ? R.D : await load(store, today, R.key);
     // In a workspace, an employee with sign-in access cannot be removed until their access is removed.
     if (R.kind === "org" && a.type === "removeEmployee" && R.meta.members.some((m) => m.empId === a.id)) return err("This employee has sign-in access. Remove it under Users first.");
     const problem = apply(D, acct, a, today, R.kind);
@@ -978,14 +1020,14 @@ async function route_(req, store, env) {
     if (FB) touch(D, acct.email, "action", a.type);
     if (a._legal) {
       const c = D.cases.find((x) => x.id === a._legal.caseId), rec = c.legalCopies[c.legalCopies.length - 1];
-      if (canEmail(env, R.kind, a._legal.to)) { const r = await sendMail(env, { to: a._legal.to, subject: a._legal.msg.subject, text: a._legal.msg.body, replyTo: acct.email && !/\.example$/.test(acct.email) ? acct.email : undefined }); rec.delivery = r.status === "sent" ? "email" : "failed"; }
+      if (canEmail(env, R.kind, a._legal.to)) { const r = await mailOnce("legal", { to: a._legal.to, subject: a._legal.msg.subject, text: a._legal.msg.body, replyTo: acct.email && !/\.example$/.test(acct.email) ? acct.email : undefined }); rec.delivery = r.status === "sent" ? "email" : "failed"; }
     }
     if (a._letterMail) {
       // A letter sent through Leave Ledger is also emailed to the employee in a real workspace with email set up.
       const c = D.cases.find((x) => x.id === a._letterMail.caseId), n = c.notices[a._letterMail.idx], e = D.employees.find((x) => x.id === c.empId);
       const member = R.kind === "org" ? (R.meta.members || []).find((x) => x.empId === e.id) : null, to = e.email || (member && member.email) || "";
       if (canEmail(env, R.kind, to)) {
-        const r = await sendMail(env, { to, subject: n.subject, text: n.body + `\n\nPlease confirm you received this letter in Leave Ledger: ${baseUrl(req, env)}`, replyTo: acct.email && !/\.example$/.test(acct.email) ? acct.email : undefined });
+        const r = await mailOnce("letter", { to, subject: n.subject, text: n.body + `\n\nPlease confirm you received this letter in Leave Ledger: ${baseUrl(req, env)}`, replyTo: acct.email && !/\.example$/.test(acct.email) ? acct.email : undefined });
         n.emailTo = to; n.emailAt = new Date().toISOString(); n.emailStatus = r.status === "sent" ? "sent" : "failed"; if (r.id) n.emailId = r.id;
       }
     }
@@ -995,13 +1037,17 @@ async function route_(req, store, env) {
       const m = D.employees.find((x) => x.id === a._mail.to), member = R.kind === "org" ? (R.meta.members || []).find((x) => x.empId === m.id) : null;
       const to = m.email || (member && member.email) || "";
       if (canEmail(env, R.kind, to)) {
-        const r = await sendMail(env, { to, subject: n.subject, text: n.body + `\n\nYou can also read this in Leave Ledger: ${baseUrl(req, env)}`, replyTo: acct.email && !/\.example$/.test(acct.email) ? acct.email : undefined });
+        const r = await mailOnce("manager", { to, subject: n.subject, text: n.body + `\n\nYou can also read this in Leave Ledger: ${baseUrl(req, env)}`, replyTo: acct.email && !/\.example$/.test(acct.email) ? acct.email : undefined });
         n.delivery = r.status === "sent" ? "email" : "failed"; n.toEmail = to;
       }
     }
     if (R.kind === "org" && a.type === "updateCompany" && a.field === "name") { R.meta.name = D.company.name; await saveOrg(store, R.meta); }
-    await store.setJSON(R.key, D);
+    if (!(await saveIf(store, R.key, D))) {
+      if (attempt < SAVE_TRIES - 1) { await backoff(attempt); continue; }
+      return err("Someone else is changing this workspace right now. Please try again.", 409);
+    }
     return json({ ...viewFor(D, acct, today, env, spaceInfo(R)), createdId: a._id || null, imported: a._import || null, legal: a._legal ? a._legal.msg : null });
+    }
   }
   return err("Not found", 404);
 }

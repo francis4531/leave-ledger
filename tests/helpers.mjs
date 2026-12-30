@@ -4,13 +4,19 @@ import { handle } from "../netlify/lib/handler.mjs";
 
 export const ORIGIN = "https://leaveledger.test";
 
+// Works like Netlify Blobs, including version tags (etags) and conditional writes (onlyIfMatch, onlyIfNew).
 export function memoryStore() {
-  const m = new Map();
+  const m = new Map(), tags = new Map(); let n = 0;
   return {
     map: m,
     get: async (k) => (m.has(k) ? JSON.parse(m.get(k)) : null),
-    setJSON: async (k, v) => { m.set(k, JSON.stringify(v)); },
-    delete: async (k) => { m.delete(k); },
+    getWithMetadata: async (k) => (m.has(k) ? { data: JSON.parse(m.get(k)), etag: tags.get(k), metadata: {} } : null),
+    setJSON: async (k, v, o = {}) => {
+      if (o.onlyIfMatch && tags.get(k) !== o.onlyIfMatch) return { modified: false };
+      if (o.onlyIfNew && m.has(k)) return { modified: false };
+      m.set(k, JSON.stringify(v)); const etag = `"v${++n}"`; tags.set(k, etag); return { modified: true, etag };
+    },
+    delete: async (k) => { m.delete(k); tags.delete(k); },
     list: async ({ prefix = "" } = {}) => ({ blobs: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) }),
   };
 }
